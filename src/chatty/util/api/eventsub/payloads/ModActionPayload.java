@@ -26,7 +26,7 @@ public class ModActionPayload extends Payload {
     private static final Logger LOGGER = Logger.getLogger(ModActionPayload.class.getName());
     
     public enum Type {
-        AUTOMOD_FILTERED, AUTOMOD_APPROVED, AUTOMOD_DENIED, OTHER, UNMODDED
+        AUTOMOD_FILTERED, AUTOMOD_APPROVED, AUTOMOD_DENIED, AUTOMOD_EXPIRED, OTHER, UNMODDED
     }
     
     public final String moderation_action;
@@ -59,6 +59,9 @@ public class ModActionPayload extends Payload {
                     break;
                 case "denied_automod_message":
                     type = Type.AUTOMOD_DENIED;
+                    break;
+                case "automod_message_expired":
+                    type = Type.AUTOMOD_EXPIRED;
                     break;
                 default:
                     type = Type.OTHER;
@@ -306,7 +309,10 @@ public class ModActionPayload extends Payload {
                     List<String> fragments = new ArrayList<>();
                     JSONArray boundaries = automod.get("boundaries") instanceof JSONArray a ? a : new JSONArray();
                     for (Object boundary : boundaries) {
-                        String fragment = getFragment((JSONObject) boundary);
+                        if (!(boundary instanceof JSONObject boundaryObject)) {
+                            continue;
+                        }
+                        String fragment = getFragment(boundaryObject);
                         if (fragment != null) {
                             fragments.add(fragment);
                         }
@@ -319,8 +325,10 @@ public class ModActionPayload extends Payload {
                     String stream = JSONUtil.getString(event, "broadcaster_user_login");
                     List<String> result = new ArrayList<>();
                     for (Object o : terms) {
-                        JSONObject term = (JSONObject) o;
-                        String fragment = getFragment((JSONObject) term.get("boundary"));
+                        if (!(o instanceof JSONObject term)) {
+                            continue;
+                        }
+                        String fragment = getFragment(term.get("boundary") instanceof JSONObject b ? b : null);
                         if (fragment != null) {
                             String term_stream = JSONUtil.getString(term, "owner_broadcaster_user_login");
                             if (term_stream != null && !term_stream.equals(stream)) {

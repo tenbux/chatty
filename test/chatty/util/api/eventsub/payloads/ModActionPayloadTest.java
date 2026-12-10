@@ -68,4 +68,35 @@ public class ModActionPayloadTest {
         assertEquals("BlockedTerm: ", update.getReason());
     }
 
+    @Test
+    public void test_decodeAutomodUpdate_statusExpired_typeExpired() throws Exception {
+        JSONObject payload = heldPayload("\"reason\":\"automod\",\"automod\":null,"
+                + "\"status\":\"expired\",\"moderator_user_login\":\"\"");
+
+        ModActionPayload data = ModActionPayload.decodeAutomodUpdate(payload);
+
+        assertNotNull(data);
+        assertEquals(ModActionPayload.Type.AUTOMOD_EXPIRED, data.type);
+    }
+
+    @Test
+    public void test_getReason_blockedTermNullElement_skipped() throws Exception {
+        JSONObject payload = heldPayload("\"reason\":\"blocked_term\","
+                + "\"blocked_term\":{\"terms_found\":[null]}");
+
+        AutoModMessageUpdate update = new AutoModMessageUpdate(payload);
+
+        assertEquals("BlockedTerm: ", update.getReason());
+    }
+
+    @Test
+    public void test_getReason_automodNonObjectBoundary_skipped() throws Exception {
+        JSONObject payload = heldPayload("\"reason\":\"automod\","
+                + "\"automod\":{\"category\":\"swearing\",\"level\":4,\"boundaries\":[null,\"x\"]}");
+
+        AutoModMessageUpdate update = new AutoModMessageUpdate(payload);
+
+        assertEquals("AutoMod: swearing4/", update.getReason());
+    }
+
 }

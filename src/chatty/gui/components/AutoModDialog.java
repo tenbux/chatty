@@ -293,6 +293,9 @@ public class AutoModDialog extends JDialog {
         if (modData.type == ModActionPayload.Type.AUTOMOD_DENIED) {
             handledExternally(modData, Item.STATUS_DENIED);
         }
+        if (modData.type == ModActionPayload.Type.AUTOMOD_EXPIRED) {
+            handledExternally(modData, Item.STATUS_EXPIRED);
+        }
     }
 
     /**
@@ -388,7 +391,8 @@ public class AutoModDialog extends JDialog {
      */
     private void handledExternally(ModActionPayload modData, int status) {
         AutoModMessageUpdate update = (AutoModMessageUpdate) modData.action;
-        String handledBy = modData.created_by;
+        // Twitch expires holds on its own, any moderator field is meaningless
+        String handledBy = status == Item.STATUS_EXPIRED ? null : modData.created_by;
         String targetUsername = update.getUsername();
         String room = modData.stream;
         String msgId = update.getMsgId();
@@ -406,7 +410,7 @@ public class AutoModDialog extends JDialog {
         String channel = Helper.toValidChannel(modData.stream);
         if (channel != null) {
             User user = client.getUser(channel, targetUsername);
-            user.addAutoModMessage(update.getMessage(), update.getMsgId(), update.getReason(), modData.type, modData.created_by);
+            user.addAutoModMessage(update.getMessage(), update.getMsgId(), update.getReason(), modData.type, handledBy);
             gui.updateUserinfo(user);
         }
     }
@@ -636,6 +640,7 @@ public class AutoModDialog extends JDialog {
         public static final int STATUS_NA = 4;
         public static final int STATUS_APPROVED = 5;
         public static final int STATUS_DENIED = 6;
+        public static final int STATUS_EXPIRED = 7;
         
         public final ModActionPayload data;
         public final User targetUser;
@@ -643,7 +648,7 @@ public class AutoModDialog extends JDialog {
         private String handledBy;
         private boolean hasRequestPending;
         
-        private Item(ModActionPayload data, User targetUser) {
+        Item(ModActionPayload data, User targetUser) {
             this.data = data;
             this.targetUser = targetUser;
         }
@@ -670,7 +675,8 @@ public class AutoModDialog extends JDialog {
         }
         
         public boolean isHandled() {
-            return status == STATUS_APPROVED || status == STATUS_DENIED || status == STATUS_HANDLED || status == STATUS_NA;
+            return status == STATUS_APPROVED || status == STATUS_DENIED || status == STATUS_HANDLED || status == STATUS_NA
+                    || status == STATUS_EXPIRED;
         }
         
         /**
@@ -701,6 +707,7 @@ public class AutoModDialog extends JDialog {
                 case STATUS_DENIED -> "Denied";
                 case STATUS_ERROR -> "Error";
                 case STATUS_NA -> "N/A";
+                case STATUS_EXPIRED -> "Expired";
                 default -> "";
             };
         }
