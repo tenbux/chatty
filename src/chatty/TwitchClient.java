@@ -392,7 +392,7 @@ public class TwitchClient {
             }
         });
         
-        // showGui() queues init() on the EDT, which uses the fields above
+        // showGui() queues client.init() on the EDT, which uses the fields above
         g.showGui();
         
         if (Chatty.DEBUG) {
@@ -1198,6 +1198,21 @@ public class TwitchClient {
     static boolean isValidClipDuration(long seconds) {
         return seconds >= 5 && seconds <= 60;
     }
+
+    /**
+     * Parse a clip duration such as "30" or "1m".
+     *
+     * @param text The duration text, may be null
+     * @return The duration in seconds, or -1 if it can't be parsed
+     */
+    static long parseClipDuration(String text) {
+        try {
+            return DateTime.parseDurationSeconds(text);
+        }
+        catch (NumberFormatException ex) {
+            return -1;
+        }
+    }
     
     private void addCommands() {
         
@@ -1507,7 +1522,7 @@ public class TwitchClient {
             if (p.parsedArgs(0, 0).hasOption("t")) {
                 args = p.parsedArgs(2, 1);
                 if (args != null) {
-                    durationSeconds = DateTime.parseDurationSeconds(args.get(0, null));
+                    durationSeconds = parseClipDuration(args.get(0, null));
                     title = args.get(1, null);
                 }
                 if (args == null || !isValidClipDuration(durationSeconds)) {

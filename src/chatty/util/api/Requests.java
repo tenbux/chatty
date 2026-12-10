@@ -440,7 +440,7 @@ public class Requests {
      * @param title The clip title, omitted if null or empty
      * @param durationSeconds The clip length in seconds, omitted if not
      * positive
-     * @return The URL
+     * @return The request URL
      */
     static String buildCreateClipUrl(String userId, String title, long durationSeconds) {
         List<String> args = new ArrayList<>(List.of("broadcaster_id", userId));
@@ -458,11 +458,11 @@ public class Requests {
     /**
      * Make the error shown to the user for a failed Create Clip request.
      *
-     * @param errorText The response body of the failed request, may be null
+     * @param responseBody The response body of the failed request, may be null
      * @return The error, including Twitch's message if the body contains one
      */
-    static String createClipErrorText(String errorText) {
-        String errorMsg = getErrorMessage(errorText);
+    static String createClipErrorMessage(String responseBody) {
+        String errorMsg = getErrorMessage(responseBody);
         if (errorMsg != null) {
             return "Creating clip failed: " + errorMsg;
         }
@@ -488,7 +488,7 @@ public class Requests {
                 error = "Creating clip failed: Check access under 'Main - Account'";
             }
             else {
-                error = createClipErrorText(r.errorText());
+                error = createClipErrorMessage(r.errorText());
             }
             if (error != null) {
                 String error2 = error;

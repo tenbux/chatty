@@ -30,9 +30,7 @@ public class DockBase extends JPanel implements DockChild {
     }
 
     /**
-     * The top component (tabs or split).
-     *
-     * @return
+     * @return The root of this base's layout, a tab pane or a split
      */
     DockChild getChild() {
         return child;

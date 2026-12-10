@@ -1536,9 +1536,9 @@ public class Channels {
     
     /**
      * Creates a map of channels for different closing options. Also includes
-     * the tabs relevant for splitting ("tabsSplit", the other tabs in the same
-     * tab pane, which have to exist for splitting) and merging
-     * ("tabsMergeAll", the tabs in the other tab panes of the same window).
+     * "tabsSplit" (the other tabs in the same tab pane; splitting needs at
+     * least one) and "tabsMergeAll" (the tabs in the other tab panes of the
+     * same window).
      *
      * @param channels
      * @param activeContent

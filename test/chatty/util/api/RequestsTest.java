@@ -63,16 +63,16 @@ public class RequestsTest {
     }
 
     @Test
-    public void test_createClipErrorText_twitchMessage_included() {
+    public void test_createClipErrorMessage_twitchMessage_included() {
         String body = "{\"error\":\"Bad Request\",\"status\":400,\"message\":\"The category is not clippable.\"}";
         assertEquals("Creating clip failed: The category is not clippable.",
-                Requests.createClipErrorText(body));
+                Requests.createClipErrorMessage(body));
     }
 
     @Test
-    public void test_createClipErrorText_nullOrNotJson_generic() {
-        assertEquals("Creating clip failed", Requests.createClipErrorText(null));
-        assertEquals("Creating clip failed", Requests.createClipErrorText("<html>"));
+    public void test_createClipErrorMessage_nullOrNotJson_generic() {
+        assertEquals("Creating clip failed", Requests.createClipErrorMessage(null));
+        assertEquals("Creating clip failed", Requests.createClipErrorMessage("<html>"));
     }
 
 }

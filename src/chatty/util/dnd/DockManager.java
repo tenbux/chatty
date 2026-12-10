@@ -334,10 +334,8 @@ public class DockManager {
     //==========================
 
     /**
-     * Get the base (main or popout) the given content is in.
-     *
-     * @param content
-     * @return The base, or null if the content isn't added
+     * @return The base (main or popout) the given content is in, or null if
+     * the content isn't added
      */
     private DockBase getBaseOf(DockContent content) {
         if (main.getContents().contains(content)) {
@@ -352,10 +350,7 @@ public class DockManager {
     }
 
     /**
-     * Get all tab panes of the given base, in layout order.
-     *
-     * @param base
-     * @return
+     * @return All tab panes of the given base, in layout order
      */
     private static List<DockTabsContainer> getTabPanes(DockBase base) {
         List<DockTabsContainer> result = new ArrayList<>();
@@ -374,10 +369,8 @@ public class DockManager {
     }
 
     /**
-     * Get the tab pane that contains the given content.
-     *
-     * @param content
-     * @return The tab pane, or null if not found
+     * @return The tab pane that contains the given content, or null if not
+     * found
      */
     private DockTabsContainer getTabPane(DockContent content) {
         DockBase base = getBaseOf(content);
@@ -396,7 +389,6 @@ public class DockManager {
      * popout) as the given content, which {@link #mergeAll(DockContent)}
      * would move.
      *
-     * @param content
      * @return The contents, may be empty (never null)
      */
     public List<DockContent> getContentsInOtherPanes(DockContent content) {

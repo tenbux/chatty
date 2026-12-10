@@ -2,6 +2,7 @@ package chatty;
 
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -16,6 +17,18 @@ public class TwitchClientClipTest {
         assertFalse(TwitchClient.isValidClipDuration(4));
         assertFalse(TwitchClient.isValidClipDuration(61));
         assertFalse(TwitchClient.isValidClipDuration(-1));
+    }
+
+    @Test
+    public void test_parseClipDuration_overflowingNumber_invalid() {
+        assertEquals(-1, TwitchClient.parseClipDuration("99999999999999999999"));
+    }
+
+    @Test
+    public void test_parseClipDuration_secondsAndMinutes_parsed() {
+        assertEquals(30, TwitchClient.parseClipDuration("30"));
+        assertEquals(120, TwitchClient.parseClipDuration("2m"));
+        assertEquals(-1, TwitchClient.parseClipDuration(null));
     }
 
     @Test
