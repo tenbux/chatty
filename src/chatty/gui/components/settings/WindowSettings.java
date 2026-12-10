@@ -93,6 +93,11 @@ public class WindowSettings extends SettingsPanel {
                 null),
                          SettingsDialog.makeGbc(0, 12, 2, 1, GridBagConstraints.WEST));
         
+        chatSettings.add(d.addSimpleBooleanSetting("inputCooldownCountdown",
+                "Show a countdown next to the inputbox during slow mode or a timeout",
+                null),
+                         SettingsDialog.makeGbc(0, 13, 2, 1, GridBagConstraints.WEST));
+        
         //-------
         // Other
         //-------

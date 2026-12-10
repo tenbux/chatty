@@ -51,6 +51,12 @@ public class SendMessageManager {
         void printInfo(String channel, String message, MsgTags tags);
         void printMessage(User user, String text, boolean action, MsgTags tags);
         void updateMsgIdForTempId(String channel, String tempMsgId, String newMsgId);
+        
+        /**
+         * Twitch accepted a message sent by the local user. Called on the
+         * thread that received the response.
+         */
+        default void messageSent(String channel) {}
     }
 
     private record ResendData(String channel, String text, String replyToMsgId) {}
@@ -123,6 +129,9 @@ public class SendMessageManager {
                                 Debugging.println("sendmsg", "Will prioritize in queue: %s", result.msgId);
                                 g.updateMsgIdForTempId(channel, tempMsgId, result.msgId);
                             }
+                        }
+                        if (result.wasSent) {
+                            g.messageSent(channel);
                         }
                         handleQueuedMessages(channel);
                     });

@@ -3910,6 +3910,9 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
     public void userBanned(final User user, final long duration, final String reason, final String id) {
         SwingUtilities.invokeLater(() -> {
             channels.getChannel(user.getRoom()).userBanned(user, duration, reason, id);
+            if (user == client.getLocalUser(user.getChannel())) {
+                channels.getChannel(user.getRoom()).startTimeoutCooldown(duration);
+            }
             user.addBan(duration, reason, id);
             updateUserInfoDialog(user);
             if (client.settings.listContains("streamChatChannels", user.getChannel())) {
@@ -4477,12 +4480,28 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
         return client.getChannelState(channel);
     }
     
+    @Override
+    public void messageSent(String channel) {
+        int seconds = client.getOwnSlowModeSeconds(channel);
+        if (seconds > 0) {
+            SwingUtilities.invokeLater(() -> {
+                Channel chan = channels.getExistingChannel(channel);
+                if (chan != null) {
+                    chan.startSlowModeCooldown(seconds);
+                }
+            });
+        }
+    }
+    
     public void channelStateUpdated(ChannelState state) {
         SwingUtilities.invokeLater(() -> {
             Channel channel = channels.getExistingChannel(state.getChannel());
             if (channel != null) {
                 channel.updateModPanel();
                 channel.updatePinButton();
+                if (state.slowMode() <= 0) {
+                    channel.slowModeOff();
+                }
             }
         });
     }

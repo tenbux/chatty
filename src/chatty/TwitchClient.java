@@ -3990,6 +3990,22 @@ public class TwitchClient {
         return c.getChannelState(channel);
     }
     
+    /**
+     * @param channel The channel (with leading #)
+     * @return How long the local user has to wait between messages in slow
+     * mode, 0 if slow mode is off or the user is exempt (moderator rights or
+     * VIP)
+     */
+    public int getOwnSlowModeSeconds(String channel) {
+        ChannelState state = getChannelState(channel);
+        User localUser = getLocalUser(channel);
+        if (state == null || localUser == null
+                || localUser.hasModeratorRights() || localUser.isVip()) {
+            return 0;
+        }
+        return Math.max(state.slowMode(), 0);
+    }
+    
     public Collection<String> getOpenChannels() {
         return c.getOpenChannels();
     }

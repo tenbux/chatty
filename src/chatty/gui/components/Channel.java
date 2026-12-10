@@ -54,6 +54,10 @@ public final class Channel extends JPanel {
     private final MainGui main;
     private Type type;
     
+    private final ChatCooldown cooldown = new ChatCooldown();
+    private final JLabel cooldownLabel = new JLabel();
+    private final Timer cooldownTimer = new Timer(1000, e -> updateCooldown());
+    
     private DockChannelContainer content;
     
     private boolean userlistEnabled = true;
@@ -150,11 +154,49 @@ public final class Channel extends JPanel {
         JPanel inputButtons = new JPanel(new BorderLayout());
         inputButtons.add(pinButton, BorderLayout.WEST);
         inputButtons.add(modPanelButton, BorderLayout.EAST);
+        cooldownLabel.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 4));
+        cooldownLabel.setToolTipText("Time until you can chat again");
+        cooldownLabel.setVisible(false);
+        inputButtons.add(cooldownLabel, BorderLayout.CENTER);
         inputPanel.add(inputButtons, BorderLayout.EAST);
 
         // Add components
         add(mainPane, BorderLayout.CENTER);
         add(inputPanel, BorderLayout.SOUTH);
+    }
+    
+    /**
+     * The local user sent a message in slow mode (EDT only).
+     */
+    public void startSlowModeCooldown(int seconds) {
+        cooldown.messageSent(System.currentTimeMillis(), seconds);
+        updateCooldown();
+    }
+    
+    /**
+     * The local user was timed out (EDT only). A permanent ban shows nothing.
+     */
+    public void startTimeoutCooldown(long seconds) {
+        cooldown.timedOut(System.currentTimeMillis(), seconds);
+        updateCooldown();
+    }
+    
+    public void slowModeOff() {
+        cooldown.slowModeOff();
+        updateCooldown();
+    }
+    
+    private void updateCooldown() {
+        String text = main.getSettings().getBoolean("inputCooldownCountdown")
+                ? cooldown.getText(System.currentTimeMillis()) : "";
+        cooldownLabel.setText(text);
+        cooldownLabel.setVisible(!text.isEmpty());
+        if (text.isEmpty()) {
+            cooldownTimer.stop();
+        }
+        else if (!cooldownTimer.isRunning()) {
+            cooldownTimer.start();
+        }
     }
     
     public void updateModButton() {

@@ -219,6 +219,7 @@ public class SettingsManager {
         settings.addString("timezone", "");
         
         settings.addBoolean("inputLimitsEnabled", true);
+        settings.addBoolean("inputCooldownCountdown", true);
         
         settings.addBoolean("macScreenMenuBar", true);
         settings.addBoolean("macSystemAppearance", true);
