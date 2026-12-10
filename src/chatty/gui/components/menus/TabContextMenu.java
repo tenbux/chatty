@@ -37,7 +37,28 @@ public class TabContextMenu extends ContextMenu {
         addItem("popoutChannel", "Popout "+content.getTitle());
         addItem("popoutChannelWindow", "Popout as Window");
         addSeparator();
-        
+
+        //--------------------------
+        // Split
+        //--------------------------
+        String splitMenu = "Split";
+        Collection<DockContent> splitInfo = closeInfo.get("tabsSplit");
+        boolean canSplit = splitInfo != null && !splitInfo.isEmpty();
+        String[][] splitLocations = {
+            {"RIGHT", "Split Right"}, {"BOTTOM", "Split Down"},
+            {"LEFT", "Split Left"}, {"TOP", "Split Up"}};
+        for (String[] location : splitLocations) {
+            JMenuItem item = addItem("tabsSplit"+location[0], location[1], splitMenu);
+            item.setEnabled(canSplit);
+            item.setToolTipText("Moves this tab into a new pane next to this one (requires at least two tabs in this pane). You can also drag a tab to the edge of a tab pane.");
+        }
+        addSeparator(splitMenu);
+        Collection<DockContent> mergeInfo = closeInfo.get("tabsMergeAll");
+        JMenuItem mergeItem = addItem("tabsMergeAll", "Merge All Panes", splitMenu);
+        mergeItem.setEnabled(mergeInfo != null && !mergeInfo.isEmpty());
+        mergeItem.setToolTipText("Moves the tabs of all panes in this window into this pane");
+        addSeparator();
+
         //--------------------------
         // Close Tabs
         //--------------------------

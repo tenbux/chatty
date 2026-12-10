@@ -48,6 +48,7 @@ import chatty.util.colors.HtmlColors;
 import chatty.util.commands.CustomCommand;
 import chatty.util.commands.Parameters;
 import chatty.util.dnd.DockContent;
+import chatty.util.dnd.DockDropInfo;
 import chatty.util.dnd.DockLayout;
 import chatty.util.dnd.DockPopout;
 import chatty.util.gif.FocusUpdates;
@@ -2145,6 +2146,15 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
             String cmd = e.getActionCommand();
             if (cmd.equals("closeChannel")) {
                 content.remove();
+            }
+            else if (cmd.startsWith("tabsSplit")) {
+                // TabContextMenu
+                channels.getDock().split(content,
+                        DockDropInfo.DropType.valueOf(cmd.substring("tabsSplit".length())));
+            }
+            else if (cmd.equals("tabsMergeAll")) {
+                // TabContextMenu
+                channels.getDock().mergeAll(content);
             }
             else if (cmd.startsWith("tabsPosTab")) {
                 long pos = Long.parseLong(cmd.substring("tabsPosTab".length()));
