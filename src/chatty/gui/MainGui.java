@@ -4214,7 +4214,8 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
      * @return The channel with the match, or null if none was found
      */
     public Channel searchAllChannels(Channel start, String searchText) {
-        List<Channel> order = channels.getChannels();
+        // Whisper and other special tabs aren't channel chat
+        List<Channel> order = channels.getChannelsOfType(Channel.Type.CHANNEL);
         if (order.size() <= 1) {
             // Keep the single-channel behavior, including the "no more
             // results" feedback before starting over
@@ -4512,14 +4513,12 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
     @Override
     public void messageSent(String channel) {
         int seconds = client.getOwnSlowModeSeconds(channel);
-        if (seconds > 0) {
-            SwingUtilities.invokeLater(() -> {
-                Channel chan = channels.getExistingChannel(channel);
-                if (chan != null) {
-                    chan.startSlowModeCooldown(seconds);
-                }
-            });
-        }
+        SwingUtilities.invokeLater(() -> {
+            Channel chan = channels.getExistingChannel(channel);
+            if (chan != null) {
+                chan.messageSentCooldown(seconds);
+            }
+        });
     }
     
     public void channelStateUpdated(ChannelState state) {
@@ -4529,7 +4528,7 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
                 channel.updateModPanel();
                 channel.updatePinButton();
                 if (state.slowMode() <= 0) {
-                    channel.slowModeOff();
+                    channel.clearSlowModeCooldown();
                 }
             }
         });

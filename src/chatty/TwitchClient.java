@@ -364,7 +364,7 @@ public class TwitchClient {
         // Create GUI
         LOGGER.info("Create GUI..");
         g = new MainGui(this);
-        c.setJoinPriority(g::getJoinPrioritySnapshot);
+        c.setJoinPrioritySupplier(g::getJoinPrioritySnapshot);
         g.loadSettings();
         emotesetManager = new EmotesetManager(api, g, settings);
         

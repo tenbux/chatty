@@ -72,7 +72,7 @@ public class TwitchConnection {
     /**
      * Channels to join first on reconnect, called on the IRC thread.
      */
-    private volatile Supplier<List<String>> joinPriority;
+    private volatile Supplier<List<String>> joinPrioritySupplier;
 
     /**
      * How many times to try to reconnect
@@ -712,8 +712,8 @@ public class TwitchConnection {
      * @param priority Supplies channel names (with leading #) in the order
      * they should be joined, may return null
      */
-    public void setJoinPriority(Supplier<List<String>> priority) {
-        this.joinPriority = priority;
+    public void setJoinPrioritySupplier(Supplier<List<String>> priority) {
+        this.joinPrioritySupplier = priority;
     }
     
     /**
@@ -950,7 +950,7 @@ public class TwitchConnection {
                  */
                 autojoin = null;
             } else {
-                Supplier<List<String>> priority = joinPriority;
+                Supplier<List<String>> priority = joinPrioritySupplier;
                 joinChannels(orderForJoin(getOpenChannels(), priority == null ? null : priority.get()));
             }
             listener.onRegistered();

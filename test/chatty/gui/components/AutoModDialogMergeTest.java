@@ -27,18 +27,18 @@ public class AutoModDialogMergeTest {
     }
 
     @Test
-    public void test_addToRoom_overLimit_returnsThatRoomsOldest() {
+    public void test_addAndEvictOldest_overLimit_returnsThatRoomsOldest() {
         List<Item> room = new ArrayList<>();
         Item first = new Item(null, null);
         room.add(first);
         room.add(new Item(null, null));
-        assertSame(first, AutoModDialog.addToRoom(room, new Item(null, null), 2));
+        assertSame(first, AutoModDialog.addAndEvictOldest(room, new Item(null, null), 2));
         assertEquals(2, room.size());
     }
 
     @Test
-    public void test_addToRoom_underLimit_returnsNull() {
-        assertNull(AutoModDialog.addToRoom(new ArrayList<>(), new Item(null, null), 2));
+    public void test_addAndEvictOldest_underLimit_returnsNull() {
+        assertNull(AutoModDialog.addAndEvictOldest(new ArrayList<>(), new Item(null, null), 2));
     }
 
 }

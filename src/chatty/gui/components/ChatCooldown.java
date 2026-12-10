@@ -3,8 +3,8 @@ package chatty.gui.components;
 
 /**
  * Tracks when the local user can chat again in one channel, after sending a
- * message in slow mode or being timed out. Times are passed in so it can be
- * used without a clock.
+ * message in slow mode or being timed out. All times are epoch milliseconds
+ * supplied by the caller.
  */
 public class ChatCooldown {
 
@@ -17,6 +17,9 @@ public class ChatCooldown {
      * there is none
      */
     public void messageSent(long nowMillis, int slowModeSeconds) {
+        // Twitch doesn't tell non-mods when a timeout is lifted early, but an
+        // accepted message proves it was
+        timeoutUntil = 0;
         if (slowModeSeconds > 0) {
             slowModeUntil = nowMillis + slowModeSeconds * 1000L;
         }
@@ -33,7 +36,7 @@ public class ChatCooldown {
         }
     }
 
-    public void slowModeOff() {
+    public void clearSlowModeCooldown() {
         slowModeUntil = 0;
     }
 

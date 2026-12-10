@@ -184,7 +184,7 @@ public class FrankerFaceZ {
         request.setLabel("FFZ/"+stream);
         request.setUrl(url);
         request.async((result, responseCode) -> {
-            // The event info changes over time, so an old copy isn't useful
+            // Feature Friday is refreshed every few hours, so a stale copy would show the wrong set
             boolean cacheable = type != Type.FEATURE_FRIDAY;
             String json = result;
             if (Integer.toString(responseCode).startsWith("4")) {

@@ -166,23 +166,26 @@ public final class Channel extends JPanel {
     }
     
     /**
-     * The local user sent a message in slow mode (EDT only).
+     * The local user's message was accepted (EDT only).
+     *
+     * @param slowModeSeconds The slow mode wait for the local user, 0 if none
      */
-    public void startSlowModeCooldown(int seconds) {
-        cooldown.messageSent(System.currentTimeMillis(), seconds);
+    public void messageSentCooldown(int slowModeSeconds) {
+        cooldown.messageSent(System.currentTimeMillis(), slowModeSeconds);
         updateCooldown();
     }
     
     /**
-     * The local user was timed out (EDT only). A permanent ban shows nothing.
+     * Start the timeout countdown (EDT only). A duration of 0 or less
+     * (permanent ban) shows nothing.
      */
     public void startTimeoutCooldown(long seconds) {
         cooldown.timedOut(System.currentTimeMillis(), seconds);
         updateCooldown();
     }
     
-    public void slowModeOff() {
-        cooldown.slowModeOff();
+    public void clearSlowModeCooldown() {
+        cooldown.clearSlowModeCooldown();
         updateCooldown();
     }
     
@@ -464,6 +467,8 @@ public final class Channel extends JPanel {
     public void cleanUp() {
         text.cleanUp();
         input.cleanUp();
+        // A running Timer would keep the closed channel in memory
+        cooldownTimer.stop();
     }
     
     public void setType(Type type) {

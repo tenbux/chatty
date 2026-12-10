@@ -275,7 +275,7 @@ public class AutoModDialog extends JDialog {
     
     private void switchDataToCurrent() {
         // In all-channels mode the list doesn't depend on the current room
-        String toLoad = allChannels ? ALL_CHANNELS : currentRoom;
+        String toLoad = allChannels ? ALL_CHANNELS_KEY : currentRoom;
         if (!toLoad.equals(currentRoomLoaded)) {
             currentRoomLoaded = toLoad;
 
@@ -296,7 +296,7 @@ public class AutoModDialog extends JDialog {
     /**
      * Not a valid stream name, so it can't collide with a room.
      */
-    private static final String ALL_CHANNELS = "#all";
+    private static final String ALL_CHANNELS_KEY = "#all";
 
     private void setAllChannels(boolean enabled) {
         allChannels = enabled;
@@ -314,7 +314,7 @@ public class AutoModDialog extends JDialog {
         for (List<Item> room : rooms) {
             result.addAll(room);
         }
-        result.sort(Comparator.comparingLong(item -> item.seq));
+        result.sort(Comparator.comparingLong(item -> item.arrivalSeq));
         return result;
     }
 
@@ -325,7 +325,7 @@ public class AutoModDialog extends JDialog {
      * @return The oldest item, if it was removed to stay within the limit,
      * otherwise null
      */
-    static Item addToRoom(List<Item> room, Item item, int limit) {
+    static Item addAndEvictOldest(List<Item> room, Item item, int limit) {
         room.add(item);
         if (room.size() > limit) {
             return room.removeFirst();
@@ -420,7 +420,7 @@ public class AutoModDialog extends JDialog {
         if (!cache.containsKey(room)) {
             cache.put(room, new ArrayList<>());
         }
-        Item removed = addToRoom(cache.get(room), item, MESSAGE_LIMIT);
+        Item removed = addAndEvictOldest(cache.get(room), item, MESSAGE_LIMIT);
         if (removed != null) {
             // Not necessarily the first row in all-channels mode
             data.removeElement(removed);
@@ -694,14 +694,14 @@ public class AutoModDialog extends JDialog {
         public static final int STATUS_DENIED = 6;
         public static final int STATUS_EXPIRED = 7;
         
-        private static final AtomicLong NEXT_SEQ = new AtomicLong();
+        private static final AtomicLong NEXT_ARRIVAL_SEQ = new AtomicLong();
 
         public final ModActionPayload data;
         public final User targetUser;
         /**
          * Arrival order across all channels.
          */
-        final long seq = NEXT_SEQ.getAndIncrement();
+        final long arrivalSeq = NEXT_ARRIVAL_SEQ.getAndIncrement();
         private int status;
         private String handledBy;
         private boolean hasRequestPending;

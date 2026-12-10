@@ -51,13 +51,22 @@ public class ChatCooldownTest {
     }
 
     @Test
-    public void test_slowModeOff_clearsSlowOnly() {
+    public void test_clearSlowModeCooldown_clearsSlowOnly() {
         c.messageSent(0, 30);
         c.timedOut(0, 60);
-        c.slowModeOff();
+        c.clearSlowModeCooldown();
         assertEquals("Timeout 1:00", c.getText(0));
-        c.slowModeOff();
+        c.clearSlowModeCooldown();
         assertEquals("", c.getText(60_000));
+    }
+
+    @Test
+    public void test_messageSent_whileTimedOut_clearsTimeout() {
+        // Twitch doesn't tell non-mods when a timeout is lifted early, but a
+        // message that was accepted proves it was
+        c.timedOut(0, 600);
+        c.messageSent(1_000, 0);
+        assertEquals("", c.getText(1_000));
     }
 
     @Test
