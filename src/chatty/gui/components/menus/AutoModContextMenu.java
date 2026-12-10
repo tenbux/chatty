@@ -14,7 +14,7 @@ public class AutoModContextMenu extends ContextMenu {
     private final AutoModDialog.Item item;
     private final AutoModContextMenuListener listener;
     
-    public AutoModContextMenu(AutoModDialog.Item item, DockedDialogHelper dockedHelper, AutoModContextMenuListener listener) {
+    public AutoModContextMenu(AutoModDialog.Item item, DockedDialogHelper dockedHelper, boolean allChannels, AutoModContextMenuListener listener) {
         if (item != null) {
             addItem("approve", "Approve [A]").setMnemonic('A');
             addItem("reject", "Deny [D]").setMnemonic('D');
@@ -23,6 +23,8 @@ public class AutoModContextMenu extends ContextMenu {
             addItem("user", "User Info");
             addSeparator();
         }
+        addCheckboxItem("allChannels", "Show All Channels", allChannels);
+        addSeparator();
         addItem("help", "Help");
         addSeparator();
         addItem("close", "Close [Q]").setMnemonic('Q');

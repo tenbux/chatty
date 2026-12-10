@@ -22,9 +22,13 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 
 /**
  *
@@ -46,6 +50,11 @@ public class AutoModDialog extends JDialog {
 
     private String currentRoom = "";
     private String currentRoomLoaded = "";
+
+    /**
+     * Show the items of all channels instead of only the current one.
+     */
+    private boolean allChannels;
     
     public AutoModDialog(MainGui main, TwitchApi api, TwitchClient client,
                          DockedDialogManager dockedDialogs) {
@@ -72,7 +81,8 @@ public class AutoModDialog extends JDialog {
         };
         data = new DefaultListModel<>();
         list.setModel(data);
-        list.setCellRenderer(new MyCellRenderer());
+        allChannels = client.settings.getBoolean("autoModAllChannels");
+        list.setCellRenderer(new MyCellRenderer(() -> allChannels));
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         JScrollPane scroll = new JScrollPane(list);
         scroll.setVerticalScrollBarPolicy(ScrollPaneConstants.VERTICAL_SCROLLBAR_ALWAYS);
@@ -264,20 +274,63 @@ public class AutoModDialog extends JDialog {
     }
     
     private void switchDataToCurrent() {
-        if (!currentRoom.equals(currentRoomLoaded)) {
-            currentRoomLoaded = currentRoom;
-            
-            setTitle("AutoMod (" + currentRoom + ") [Use Context Menu to Approve/Deny]");
+        // In all-channels mode the list doesn't depend on the current room
+        String toLoad = allChannels ? ALL_CHANNELS : currentRoom;
+        if (!toLoad.equals(currentRoomLoaded)) {
+            currentRoomLoaded = toLoad;
 
-            List<Item> cached = cache.get(currentRoom);
+            String label = allChannels ? "all channels" : currentRoom;
+            setTitle("AutoMod (" + label + ") [Use Context Menu to Approve/Deny]");
+
+            List<Item> items = allChannels ? mergeByArrival(cache.values()) : cache.get(currentRoom);
             data.removeAllElements();
-            if (cached != null) {
-                for (Item item : cached) {
+            if (items != null) {
+                for (Item item : items) {
                     data.addElement(item);
                 }
             }
             scrollDown();
         }
+    }
+
+    /**
+     * Not a valid stream name, so it can't collide with a room.
+     */
+    private static final String ALL_CHANNELS = "#all";
+
+    private void setAllChannels(boolean enabled) {
+        allChannels = enabled;
+        client.settings.setBoolean("autoModAllChannels", enabled);
+        switchDataToCurrent();
+        list.repaint();
+    }
+
+    /**
+     * @param rooms The items of each room, each in arrival order
+     * @return All items in arrival order
+     */
+    static List<Item> mergeByArrival(Collection<List<Item>> rooms) {
+        List<Item> result = new ArrayList<>();
+        for (List<Item> room : rooms) {
+            result.addAll(room);
+        }
+        result.sort(Comparator.comparingLong(item -> item.seq));
+        return result;
+    }
+
+    /**
+     * @param room The items of one room, oldest first
+     * @param item The item to add at the end
+     * @param limit The maximum number of items to keep
+     * @return The oldest item, if it was removed to stay within the limit,
+     * otherwise null
+     */
+    static Item addToRoom(List<Item> room, Item item, int limit) {
+        room.add(item);
+        if (room.size() > limit) {
+            return room.removeFirst();
+        }
+        return null;
     }
     
     public void addData(ModActionPayload modData) {
@@ -367,15 +420,13 @@ public class AutoModDialog extends JDialog {
         if (!cache.containsKey(room)) {
             cache.put(room, new ArrayList<>());
         }
-        cache.get(room).add(item);
-        if (cache.get(room).size() > MESSAGE_LIMIT) {
-            cache.get(room).removeFirst();
-            if (room.equals(currentRoom) && !data.isEmpty()) {
-                data.remove(0);
-            }
+        Item removed = addToRoom(cache.get(room), item, MESSAGE_LIMIT);
+        if (removed != null) {
+            // Not necessarily the first row in all-channels mode
+            data.removeElement(removed);
         }
 
-        if (room.equals(currentRoom)) {
+        if (allChannels || room.equals(currentRoom)) {
             data.addElement(item);
             scrollDownIfApplicable();
             helper.setNewMessage();
@@ -483,8 +534,9 @@ public class AutoModDialog extends JDialog {
         if (e.isPopupTrigger()) {
             selectClicked(e);
             Item selectedItem = list.getSelectedValue();
-            AutoModContextMenu m = new AutoModContextMenu(selectedItem, helper, (item, e1) -> {
+            AutoModContextMenu m = new AutoModContextMenu(selectedItem, helper, allChannels, (item, e1) -> {
                 switch (e1.getActionCommand()) {
+                    case "allChannels" -> setAllChannels(!allChannels);
                     case "approve" -> approve(item);
                     case "reject" -> deny(item);
                     case "copy" -> MiscUtil.copyToClipboard(item.toString());
@@ -642,8 +694,14 @@ public class AutoModDialog extends JDialog {
         public static final int STATUS_DENIED = 6;
         public static final int STATUS_EXPIRED = 7;
         
+        private static final AtomicLong NEXT_SEQ = new AtomicLong();
+
         public final ModActionPayload data;
         public final User targetUser;
+        /**
+         * Arrival order across all channels.
+         */
+        final long seq = NEXT_SEQ.getAndIncrement();
         private int status;
         private String handledBy;
         private boolean hasRequestPending;
@@ -718,10 +776,12 @@ public class AutoModDialog extends JDialog {
      * Custom renderer to use a text area and borders etc.
      */
     private static class MyCellRenderer extends DefaultListCellRenderer {
-        
+
         private final JTextArea area;
-        
-        public MyCellRenderer() {
+        private final BooleanSupplier showChannel;
+
+        public MyCellRenderer(BooleanSupplier showChannel) {
+            this.showChannel = showChannel;
             area = new JTextArea();
             area.setBorder(BorderFactory.createEmptyBorder(4, 5, 5, 5));
             area.setLineWrap(true);
@@ -754,7 +814,8 @@ public class AutoModDialog extends JDialog {
             } else {
                 status = item.status > Item.STATUS_NONE ? "-"+item.getStatusText()+" by "+item.getHandledBy()+"- " : "";
             }
-            String text = String.format("%s[%s] <%s> %s",
+            String text = String.format("%s%s[%s] <%s> %s",
+                    showChannel.getAsBoolean() ? "#" + item.data.stream + " " : "",
                     status,
                     agoText,
                     updateData.getUsername(),

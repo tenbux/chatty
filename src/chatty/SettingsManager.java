@@ -220,6 +220,7 @@ public class SettingsManager {
         
         settings.addBoolean("inputLimitsEnabled", true);
         settings.addBoolean("inputCooldownCountdown", true);
+        settings.addBoolean("autoModAllChannels", false);
         
         settings.addBoolean("macScreenMenuBar", true);
         settings.addBoolean("macSystemAppearance", true);
