@@ -47,6 +47,8 @@ public class GuiUtil {
     
     private static final String CLOSE_DIALOG_ACTION_MAP_KEY = "CLOSE_DIALOG_ACTION_MAP_KEY";
     private static final KeyStroke ESCAPE_STROKE = KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0);
+    // Meta only, since Ctrl+W is the default hotkey for closing a tab
+    static final KeyStroke MAC_CLOSE_STROKE = KeyStroke.getKeyStroke(KeyEvent.VK_W, KeyEvent.META_DOWN_MASK);
     
     public static void smallButtonInsets(AbstractButton button) {
         button.setMargin(LaF.defaultButtonInsets() ? null : new Insets(-1, 10, -1, 10));
@@ -57,20 +59,29 @@ public class GuiUtil {
     }
     
     public static void installEscapeCloseOperation(final JDialog dialog) {
+        installCloseKeys(dialog.getRootPane(), dialog);
+    }
+
+    public static void installEscapeCloseOperation(final JFrame frame) {
+        installCloseKeys(frame.getRootPane(), frame);
+    }
+
+    private static void installCloseKeys(JRootPane root, Window window) {
         Action closingAction = new AbstractAction() {
 
             @Override
             public void actionPerformed(ActionEvent e) {
-                dialog.dispatchEvent(
-                        new WindowEvent(dialog, WindowEvent.WINDOW_CLOSING
+                window.dispatchEvent(
+                        new WindowEvent(window, WindowEvent.WINDOW_CLOSING
                         ));
             }
         };
 
-        JRootPane root = dialog.getRootPane();
-        root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(
-                ESCAPE_STROKE,
-                CLOSE_DIALOG_ACTION_MAP_KEY);
+        InputMap inputMap = root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
+        inputMap.put(ESCAPE_STROKE, CLOSE_DIALOG_ACTION_MAP_KEY);
+        if (MiscUtil.OS_MAC) {
+            inputMap.put(MAC_CLOSE_STROKE, CLOSE_DIALOG_ACTION_MAP_KEY);
+        }
         root.getActionMap().put(CLOSE_DIALOG_ACTION_MAP_KEY, closingAction);
     }
     

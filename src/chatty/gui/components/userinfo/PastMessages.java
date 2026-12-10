@@ -286,6 +286,9 @@ public class PastMessages extends JTextArea {
                         case AUTOMOD_DENIED:
                             b.append(":DENIED");
                             break;
+                        case AUTOMOD_EXPIRED:
+                            b.append(":EXPIRED");
+                            break;
                     }
                     endHighlight(highlightMask, b.length(), AUTO_MOD);
                     if (!StringUtil.isNullOrEmpty(ma.reason)) {

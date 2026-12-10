@@ -48,6 +48,7 @@ import chatty.util.colors.HtmlColors;
 import chatty.util.commands.CustomCommand;
 import chatty.util.commands.Parameters;
 import chatty.util.dnd.DockContent;
+import chatty.util.dnd.DockDropInfo;
 import chatty.util.dnd.DockLayout;
 import chatty.util.dnd.DockPopout;
 import chatty.util.gif.FocusUpdates;
@@ -184,7 +185,18 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
      * Creates the gui, run in the EDT.
      */
     private void createGui() {
-        
+
+        /**
+         * By default Swing limits the size of the double buffer to the size of
+         * all screens combined. If no screen with a valid size is available
+         * (e.g. monitors turned off/disconnected) that limit can be 0, which
+         * causes every repaint to throw an IllegalArgumentException, so use a
+         * fixed limit instead. The buffers are still only as large as the area
+         * that is being painted.
+         */
+        RepaintManager.currentManager(this).setDoubleBufferMaximumSize(
+                new Dimension(Integer.MAX_VALUE, Integer.MAX_VALUE));
+
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
         setWindowIcons();
         
@@ -2147,6 +2159,15 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
             String cmd = e.getActionCommand();
             if (cmd.equals("closeChannel")) {
                 content.remove();
+            }
+            else if (cmd.startsWith("tabsSplit")) {
+                // TabContextMenu
+                channels.getDock().split(content,
+                        DockDropInfo.DropType.valueOf(cmd.substring("tabsSplit".length())));
+            }
+            else if (cmd.equals("tabsMergeAll")) {
+                // TabContextMenu
+                channels.getDock().mergeAll(content);
             }
             else if (cmd.startsWith("tabsPosTab")) {
                 long pos = Long.parseLong(cmd.substring("tabsPosTab".length()));

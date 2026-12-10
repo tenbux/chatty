@@ -1535,8 +1535,11 @@ public class Channels {
     }
     
     /**
-     * Creates a map of channels for different closing options.
-     * 
+     * Creates a map of channels for different closing options. Also includes
+     * "tabsSplit" (the other tabs in the same tab pane; splitting needs at
+     * least one) and "tabsMergeAll" (the tabs in the other tab panes of the
+     * same window).
+     *
      * @param channels
      * @param activeContent
      * @param sameType
@@ -1548,7 +1551,9 @@ public class Channels {
         result.put("closeAllTabsButCurrent", channels.getTabsRelativeTo(activeContent, 0, prefix));
         result.put("closeAllTabsToLeft", channels.getTabsRelativeTo(activeContent, -1, prefix));
         result.put("closeAllTabsToRight", channels.getTabsRelativeTo(activeContent, 1, prefix));
-        
+        result.put("tabsSplit", channels.getTabsRelativeTo(activeContent, 0, ""));
+        result.put("tabsMergeAll", channels.getDock().getContentsInOtherPanes(activeContent));
+
         Collection<DockContent> all = channels.getTabsRelativeTo(activeContent, 0, prefix);
         all.add(activeContent);
         result.put("closeAllTabs", all);

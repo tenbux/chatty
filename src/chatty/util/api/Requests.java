@@ -433,9 +433,44 @@ public class Requests {
         });
     }
     
-    public void createClip(String userId) {
-        String url = makeUrl("https://api.twitch.tv/helix/clips",
-                             "broadcaster_id", userId);
+    /**
+     * Build the Create Clip request URL.
+     *
+     * @param userId The broadcaster id
+     * @param title The clip title, omitted if null or empty
+     * @param durationSeconds The clip length in seconds, omitted if not
+     * positive
+     * @return The request URL
+     */
+    static String buildCreateClipUrl(String userId, String title, long durationSeconds) {
+        List<String> args = new ArrayList<>(List.of("broadcaster_id", userId));
+        if (!StringUtil.isNullOrEmpty(title)) {
+            args.add("title");
+            args.add(title);
+        }
+        if (durationSeconds > 0) {
+            args.add("duration");
+            args.add(String.valueOf(durationSeconds));
+        }
+        return makeUrl("https://api.twitch.tv/helix/clips", args.toArray(String[]::new));
+    }
+
+    /**
+     * Make the error shown to the user for a failed Create Clip request.
+     *
+     * @param responseBody The response body of the failed request, may be null
+     * @return The error, including Twitch's message if the body contains one
+     */
+    static String createClipErrorMessage(String responseBody) {
+        String errorMsg = getErrorMessage(responseBody);
+        if (errorMsg != null) {
+            return "Creating clip failed: " + errorMsg;
+        }
+        return "Creating clip failed";
+    }
+
+    public void createClip(String userId, String title, long durationSeconds) {
+        String url = buildCreateClipUrl(userId, title, durationSeconds);
         newApi.add(url, "POST", api.defaultToken, r -> {
             String error = null;
             if (r.responseCode() == 202) {
@@ -453,8 +488,7 @@ public class Requests {
                 error = "Creating clip failed: Check access under 'Main - Account'";
             }
             else {
-                String errorMsg = getErrorMessage(r.text());
-                error = Objects.requireNonNullElse(errorMsg, "Creating clip failed");
+                error = createClipErrorMessage(r.errorText());
             }
             if (error != null) {
                 String error2 = error;

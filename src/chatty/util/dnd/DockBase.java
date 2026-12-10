@@ -28,7 +28,14 @@ public class DockBase extends JPanel implements DockChild {
         overlay = new DockOverlay(this);
         this.manager = m;
     }
-    
+
+    /**
+     * @return The root of this base's layout, a tab pane or a split
+     */
+    DockChild getChild() {
+        return child;
+    }
+
     public DockDropInfo findDrop(DockImportInfo info) {
         DockDropInfo childDrop = child.findDrop(info);
         if (childDrop != null && childDrop.location() == DropType.INVALID) {
