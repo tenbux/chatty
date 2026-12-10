@@ -1,10 +1,13 @@
 
 package chatty.util.api;
 
+import org.json.simple.JSONObject;
+import org.json.simple.parser.JSONParser;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 
 /**
  * Regression test for Requests#filterToken(): it must redact a token
@@ -73,6 +76,14 @@ public class RequestsTest {
     public void test_createClipErrorMessage_nullOrNotJson_generic() {
         assertEquals("Creating clip failed", Requests.createClipErrorMessage(null));
         assertEquals("Creating clip failed", Requests.createClipErrorMessage("<html>"));
+    }
+
+    @Test
+    public void test_buildSuspiciousStatusBody_restricted_flatJson() throws Exception {
+        JSONObject body = (JSONObject) new JSONParser().parse(Requests.buildSuspiciousStatusBody("123", "RESTRICTED"));
+        assertEquals("123", body.get("user_id"));
+        assertEquals("RESTRICTED", body.get("status"));
+        assertNull(body.get("data"));
     }
 
 }

@@ -141,6 +141,11 @@ public class TwitchCommands {
             String reason = args != null ? args.get(1, "") : "";
             userCommand(client, p, args, (user, resultListener) -> api.warn(user, reason, resultListener), StringUtil.aEmptyb(reason, "", " (%s)"));
         });
+        commands.add("monitor", "<user>", p -> userCommand(client, p, p.parsedArgs(1, 1), api::monitor, ""));
+        commands.add("restrict", "<user>", p -> userCommand(client, p, p.parsedArgs(1, 1), api::restrict, ""));
+        // Twitch has a single "remove status" request for both
+        commands.add("unmonitor", "<user>", p -> userCommand(client, p, p.parsedArgs(1, 1), api::removeSuspiciousStatus, ""));
+        commands.add("unrestrict", "<user>", p -> userCommand(client, p, p.parsedArgs(1, 1), api::removeSuspiciousStatus, ""));
         //--------------------------
         // Broadcaster
         //--------------------------

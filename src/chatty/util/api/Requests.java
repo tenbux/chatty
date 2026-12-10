@@ -566,6 +566,33 @@ public class Requests {
         newApi.add(url, "POST", api.defaultToken, r -> handleResult(r, listener));
     }
     
+    /**
+     * @param targetId The id of the user to mark
+     * @param status "ACTIVE_MONITORING" or "RESTRICTED"
+     * @return The request body for adding a suspicious user status
+     */
+    static String buildSuspiciousStatusBody(String targetId, String status) {
+        JSONObject json = new JSONObject();
+        json.put("user_id", targetId);
+        json.put("status", status);
+        return json.toJSONString();
+    }
+    
+    public void setSuspiciousStatus(String streamId, String targetId, String status, SimpleRequestResultListener listener) {
+        String url = makeUrl("https://api.twitch.tv/helix/moderation/suspicious_users",
+                "broadcaster_id", streamId,
+                "moderator_id", api.localUserId);
+        newApi.add(url, "POST", buildSuspiciousStatusBody(targetId, status), api.defaultToken, r -> handleResult(r, listener));
+    }
+    
+    public void removeSuspiciousStatus(String streamId, String targetId, SimpleRequestResultListener listener) {
+        String url = makeUrl("https://api.twitch.tv/helix/moderation/suspicious_users",
+                "broadcaster_id", streamId,
+                "moderator_id", api.localUserId,
+                "user_id", targetId);
+        newApi.add(url, "DELETE", api.defaultToken, r -> handleResult(r, listener));
+    }
+    
     public void warn(String streamId, String targetId, String reason, SimpleRequestResultListener listener) {
         String url = makeUrl("https://api.twitch.tv/helix/moderation/warnings",
                 "broadcaster_id", streamId,

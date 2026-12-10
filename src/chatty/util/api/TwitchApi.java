@@ -591,6 +591,18 @@ public class TwitchApi {
         runWithUserIds(targetUser, listener, (streamId, targetId) -> requests.warn(streamId, targetId, reason, listener));
     }
     
+    public void monitor(User targetUser, SimpleRequestResultListener listener) {
+        runWithUserIds(targetUser, listener, (streamId, targetId) -> requests.setSuspiciousStatus(streamId, targetId, "ACTIVE_MONITORING", listener));
+    }
+    
+    public void restrict(User targetUser, SimpleRequestResultListener listener) {
+        runWithUserIds(targetUser, listener, (streamId, targetId) -> requests.setSuspiciousStatus(streamId, targetId, "RESTRICTED", listener));
+    }
+    
+    public void removeSuspiciousStatus(User targetUser, SimpleRequestResultListener listener) {
+        runWithUserIds(targetUser, listener, (streamId, targetId) -> requests.removeSuspiciousStatus(streamId, targetId, listener));
+    }
+    
     public void setVip(User targetUser, boolean add, SimpleRequestResultListener listener) {
         runWithUserIds(targetUser, listener, (streamId, targetId) -> requests.setVip(streamId, targetId, add, listener));
     }

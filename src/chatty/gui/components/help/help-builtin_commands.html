@@ -64,8 +64,15 @@
             <code>/shieldMode</code>, <code>/shieldModeOff</code>,
             <code>/clear</code>, <code>/mods</code>,
             <code>/raid</code>, <code>/unraid</code>,
-            <code>/color</code>
+            <code>/color</code>, <code>/warn</code>
             just like in normal Twitch Chat</li>
+        <li><code>/monitor &lt;user&gt;</code>, <code>/restrict &lt;user&gt;</code> -
+            Mark a user as suspicious: monitored users can still chat but
+            their messages are marked for moderators, restricted users'
+            messages are only shown to moderators.
+            <code>/unmonitor &lt;user&gt;</code> and <code>/unrestrict &lt;user&gt;</code>
+            remove the status. Requires the "Monitor and restrict users"
+            access (log in again via "Main - Account" to add it).</li>
         <li><code>/userinfo &lt;username&gt;</code> - To open the User Info Dialog
             on a specific user of the current channel (if available)</li>
     </ul>

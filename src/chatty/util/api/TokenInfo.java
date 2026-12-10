@@ -46,7 +46,8 @@ public class TokenInfo {
                 Scope.MANAGE_UNBAN_REQUESTS,
                 Scope.READ_MODS,
                 Scope.READ_VIPS,
-                Scope.READ_SUSPICIOUS_USERS
+                Scope.READ_SUSPICIOUS_USERS,
+                Scope.MANAGE_SUSPICIOUS_USERS
         ),
         BROADCASTER("broadcaster",
                 Scope.MANAGE_MODS,
@@ -118,6 +119,7 @@ public class TokenInfo {
         READ_MODS("moderator:read:moderators", "readMods"),
         READ_VIPS("moderator:read:vips", "readVips"),
         READ_SUSPICIOUS_USERS("moderator:read:suspicious_users", "readSuspiciousUsers"),
+        MANAGE_SUSPICIOUS_USERS("moderator:manage:suspicious_users", "manageSuspiciousUsers"),
         CLIPS_EDIT("clips:edit", "editClips"),
         USER_READ_CHAT("user:read:chat", "userReadChat"),
         USER_WRITE_CHAT("user:write:chat", "userWriteChat");
