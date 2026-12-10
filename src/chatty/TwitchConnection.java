@@ -17,6 +17,7 @@ import chatty.util.settings.Settings;
 
 import java.util.*;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
 
@@ -67,6 +68,11 @@ public class TwitchConnection {
      * Channels that are open in the program (in tabs if it's more than one).
      */
     private final Set<String> openChannels = Collections.synchronizedSet(new HashSet<>());
+    
+    /**
+     * Channels to join first on reconnect, called on the IRC thread.
+     */
+    private volatile Supplier<List<String>> joinPriority;
 
     /**
      * How many times to try to reconnect
@@ -699,6 +705,41 @@ public class TwitchConnection {
     }
     
     /**
+     * Set what channels should be joined first when reconnecting. The
+     * supplier is called on the IRC thread, so it must not access Swing
+     * state.
+     *
+     * @param priority Supplies channel names (with leading #) in the order
+     * they should be joined, may return null
+     */
+    public void setJoinPriority(Supplier<List<String>> priority) {
+        this.joinPriority = priority;
+    }
+    
+    /**
+     * Order channels for joining.
+     *
+     * @param open The channels to join
+     * @param priority Channels to join first, in this order, may be null;
+     * entries not in {@code open} are ignored
+     * @return The prioritized channels, then the rest in alphabetical order
+     */
+    static Set<String> orderForJoin(Set<String> open, List<String> priority) {
+        Set<String> result = new LinkedHashSet<>();
+        if (priority != null) {
+            for (String channel : priority) {
+                if (open.contains(channel)) {
+                    result.add(channel);
+                }
+            }
+        }
+        List<String> rest = new ArrayList<>(open);
+        Collections.sort(rest);
+        result.addAll(rest);
+        return result;
+    }
+    
+    /**
      * Join a rename of channels. Sorts out invalid channels and outputs an error
      * message, then joins the valid channels.
      *
@@ -909,7 +950,8 @@ public class TwitchConnection {
                  */
                 autojoin = null;
             } else {
-                joinChannels(getOpenChannels());
+                Supplier<List<String>> priority = joinPriority;
+                joinChannels(orderForJoin(getOpenChannels(), priority == null ? null : priority.get()));
             }
             listener.onRegistered();
         }

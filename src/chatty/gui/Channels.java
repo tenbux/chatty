@@ -1373,6 +1373,25 @@ public class Channels {
         return getChannelsOfType(null);
     }
     
+    /**
+     * @return Names (with leading #) of the regular channels currently
+     * visible in the main window or a popout, the active channel first
+     */
+    public List<String> getVisibleChannelNames() {
+        List<String> result = new ArrayList<>();
+        Channel active = getActiveChannel();
+        if (active != null && active.getType() == Channel.Type.CHANNEL) {
+            result.add(active.getChannel());
+        }
+        for (Channel chan : getChannelsOfType(Channel.Type.CHANNEL)) {
+            if (dock.isContentVisible(chan.getDockContent())
+                    && !result.contains(chan.getChannel())) {
+                result.add(chan.getChannel());
+            }
+        }
+        return result;
+    }
+    
     public List<Channel> getChannelsOfType(Channel.Type type) {
         List<Channel> result = new ArrayList<>();
         for (DockContent content : dock.getContents()) {

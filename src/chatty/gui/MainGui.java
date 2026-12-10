@@ -2612,6 +2612,24 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
 
     }
 
+    /**
+     * Read by the IRC thread on reconnect, so kept as an immutable copy
+     * updated on the EDT.
+     */
+    private volatile List<String> joinPrioritySnapshot = Collections.emptyList();
+    
+    /**
+     * @return The visible channels as of the last tab or focus change, safe
+     * to call from any thread
+     */
+    public List<String> getJoinPrioritySnapshot() {
+        return joinPrioritySnapshot;
+    }
+    
+    private void updateJoinPrioritySnapshot() {
+        joinPrioritySnapshot = List.copyOf(channels.getVisibleChannelNames());
+    }
+    
     private class ChannelChangeListener implements ChangeListener {
         
         private boolean openedFirstChannel = false;
@@ -2641,6 +2659,7 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
                 }
             }
             channels.closeModPanels();
+            updateJoinPrioritySnapshot();
             dockedDialogs.activeContentChanged();
             routingManager.setChannel(channels.getLastActiveChannel());
             state.update(true);
