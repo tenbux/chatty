@@ -86,16 +86,21 @@ public class SevenTV {
         request.setLabel("SevenTV/"+stream);
         request.setUrl(url);
         request.async((result, responseCode) -> {
+            String json = result;
             if (Integer.toString(responseCode).startsWith("4")) {
                 RetryManager.getInstance().setNotFound(url);
             }
             else if (responseCode != 200 && result == null) {
                 RetryManager.getInstance().setError(url);
+                json = EmoteFallbackCache.get().loadFallback(url, responseCode, "SevenTV");
             }
             else {
                 RetryManager.getInstance().setSuccess(url);
+                if (responseCode == 200 && result != null) {
+                    EmoteFallbackCache.get().save(url, result);
+                }
             }
-            parseResult(type, stream, result);
+            parseResult(type, stream, json);
         });
     }
     

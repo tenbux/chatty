@@ -2,6 +2,7 @@
 package chatty.util.ffz;
 
 import chatty.Helper;
+import chatty.util.EmoteFallbackCache;
 import chatty.util.RetryManager;
 import chatty.util.api.usericons.Usericon;
 import chatty.util.StringUtil;
@@ -183,16 +184,25 @@ public class FrankerFaceZ {
         request.setLabel("FFZ/"+stream);
         request.setUrl(url);
         request.async((result, responseCode) -> {
+            // The event info changes over time, so an old copy isn't useful
+            boolean cacheable = type != Type.FEATURE_FRIDAY;
+            String json = result;
             if (Integer.toString(responseCode).startsWith("4")) {
                 RetryManager.getInstance().setNotFound(url);
             }
             else if (responseCode != 200 && result == null) {
                 RetryManager.getInstance().setError(url);
+                if (cacheable) {
+                    json = EmoteFallbackCache.get().loadFallback(url, responseCode, "FFZ");
+                }
             }
             else {
                 RetryManager.getInstance().setSuccess(url);
+                if (cacheable && responseCode == 200 && result != null) {
+                    EmoteFallbackCache.get().save(url, result);
+                }
             }
-            parseResult(type, stream, id, result);
+            parseResult(type, stream, id, json);
         });
     }
     

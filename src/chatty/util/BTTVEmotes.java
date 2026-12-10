@@ -68,6 +68,7 @@ public class BTTVEmotes {
         request.setLabel("BTTV");
         request.async((result, responseCode) -> {
             if (responseCode == 200 && result != null) {
+                EmoteFallbackCache.get().save(url, result);
                 loadEmotes(result, stream);
                 RetryManager.getInstance().setSuccess(url);
             }
@@ -76,6 +77,10 @@ public class BTTVEmotes {
             }
             else {
                 RetryManager.getInstance().setError(url);
+                String cached = EmoteFallbackCache.get().loadFallback(url, responseCode, "BTTV");
+                if (cached != null) {
+                    loadEmotes(cached, stream);
+                }
             }
         });
     }
