@@ -366,7 +366,6 @@ public class TwitchClient {
         g = new MainGui(this);
         g.loadSettings();
         emotesetManager = new EmotesetManager(api, g, settings);
-        g.showGui();
         
         autoModCommandHelper = new AutoModCommandHelper(g, api);
         sendMessageManager = new SendMessageManager(api::sendChatMessage, g);
@@ -392,6 +391,9 @@ public class TwitchClient {
                 g.printTimerLog(line);
             }
         });
+        
+        // showGui() queues init() on the EDT, which uses the fields above
+        g.showGui();
         
         if (Chatty.DEBUG) {
             Room testRoom =  Room.createRegular("");
