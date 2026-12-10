@@ -1,6 +1,8 @@
 
 package chatty.util.api.eventsub;
 
+import chatty.util.api.TwitchApi;
+import chatty.util.api.queue.ResultListener.Result;
 import chatty.util.jws.JWSClient;
 
 import org.junit.After;
@@ -8,9 +10,14 @@ import org.junit.Test;
 
 import java.lang.reflect.Method;
 import java.net.URI;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 /**
  * Regression test for the EventSub reconnect bug: after a connection has
@@ -76,6 +83,148 @@ public class ConnectionsTest {
         // old connection" branch again.
         replacement.handleReceived(sessionWelcomeJson("session-after-plain-reconnect"));
         assertNull(replacement.getReplacedConnection());
+    }
+
+    /**
+     * Twitch has been observed answering "429 total cost exceeded" even for
+     * subscriptions that cost nothing (AutoMod right after a websocket
+     * reconnect). Such
+     * a topic must come back on the regular retry timer, instead of waiting
+     * for some other subscription to be deleted, which may never happen.
+     */
+    @Test
+    public void should_retryFreeTopic_when_registeringFailedWith429() throws Exception {
+        FakeApi api = new FakeApi(202);
+        connections = new Connections(SERVER, new NoOpHandler(), api);
+        Connection c = addConnection(connections);
+        c.setSessionId("session");
+        // Keeps the connection open, as the many other topics do in practice
+        connections.addTopic(new TestTopic("other", 0));
+        api.responseCode = 429;
+
+        TestTopic topic = new TestTopic("automod", 0);
+        connections.addTopic(topic);
+        assertEquals("Precondition: first registration attempt", 2, api.requests.size());
+
+        api.responseCode = 202;
+        checkRetry(connections);
+
+        assertEquals("Free topic must be registered again by the retry timer", 3, api.requests.size());
+        assertTrue(connections.hasTopic(topic));
+    }
+
+    /**
+     * Topics that cost something keep waiting for freed cost instead of being
+     * retried on the timer.
+     */
+    @Test
+    public void should_notRetryPaidTopicOnTimer_when_registeringFailedWith429() throws Exception {
+        FakeApi api = new FakeApi(202);
+        connections = new Connections(SERVER, new NoOpHandler(), api);
+        Connection c = addConnection(connections);
+        c.setSessionId("session");
+        // Keeps the connection open, as the many other topics do in practice
+        connections.addTopic(new TestTopic("other", 0));
+        api.responseCode = 429;
+
+        TestTopic topic = new TestTopic("raid", 1);
+        connections.addTopic(topic);
+        checkRetry(connections);
+
+        assertEquals(2, api.requests.size());
+        assertTrue("Topic must still be kept for a later retry", connections.hasTopic(topic));
+    }
+
+    private static void checkRetry(Connections target) throws Exception {
+        Method m = Connections.class.getDeclaredMethod("checkRetry");
+        m.setAccessible(true);
+        m.invoke(target);
+    }
+
+    /**
+     * Answers every EventSub registration synchronously with the configured
+     * response code, without any network access.
+     */
+    private static class FakeApi extends TwitchApi {
+
+        final List<String> requests = new ArrayList<>();
+        int responseCode;
+
+        FakeApi(int responseCode) {
+            super(null, null);
+            this.responseCode = responseCode;
+        }
+
+        @Override
+        public void addEventSub(String body, Consumer<EventSubAddResult> listener) {
+            requests.add(body);
+            if (responseCode == 202) {
+                String json = "{\"data\":[{\"id\":\"sub-" + requests.size() + "\",\"status\":\"enabled\","
+                        + "\"type\":\"test\",\"cost\":0}],\"total\":1,\"total_cost\":0,\"max_total_cost\":10}";
+                listener.accept(EventSubAddResult.decode(new Result(json, 202, null)));
+            }
+            else {
+                listener.accept(EventSubAddResult.decode(new Result(null, responseCode, "Too Many Requests")));
+            }
+        }
+    }
+
+    /**
+     * Retry backoff is not under test here, so requests are always allowed.
+     */
+    private static class TestTopic extends Topic {
+
+        private final String name;
+        private final int expectedCost;
+
+        TestTopic(String name, int expectedCost) {
+            this.name = name;
+            this.expectedCost = expectedCost;
+        }
+
+        @Override
+        public boolean shouldRequest() {
+            return true;
+        }
+
+        @Override
+        public Topic copy() {
+            return new TestTopic(name, expectedCost);
+        }
+
+        @Override
+        public String make(String sessionId) {
+            return "{\"type\":\"" + name + "\"}";
+        }
+
+        @Override
+        public boolean isReady() {
+            return true;
+        }
+
+        @Override
+        public void request() {
+        }
+
+        @Override
+        public int getExpectedCost() {
+            return expectedCost;
+        }
+
+        @Override
+        public boolean equals(Object obj) {
+            return obj instanceof TestTopic other && other.name.equals(name);
+        }
+
+        @Override
+        public int hashCode() {
+            return name.hashCode();
+        }
+
+        @Override
+        public String toString() {
+            return name;
+        }
     }
 
     private static String sessionWelcomeJson(String sessionId) {

@@ -446,7 +446,7 @@ public class Connections {
         if (!hasReplacement(c)) {
             for (Topic topic : c.getTopics()) {
                 if (topic.getCost() > 0) {
-                    totalCost = -topic.getCost();
+                    totalCost -= topic.getCost();
                 }
                 topic.setCost(0);
                 topic.setId(null);
@@ -488,7 +488,15 @@ public class Connections {
                     // don't add to error sets
                     if (!toRemove.contains(topic)) {
                         reportError = true;
-                        if (r.responseCode == 429) {
+                        /**
+                         * Twitch has been observed answering "total cost
+                         * exceeded" for free topics (AutoMod right after a
+                         * reconnect). Limit-reached topics are only retried
+                         * after another subscription is deleted, which may not
+                         * happen for a long time, so free topics go on the
+                         * retry timer instead.
+                         */
+                        if (r.responseCode == 429 && topic.getExpectedCost() > 0) {
                             errorLimitReachedTopics.add(topic);
                             // Error 429 is not just due to cost
 //                            if (maxTotalCost > 0) {

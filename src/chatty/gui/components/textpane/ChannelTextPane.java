@@ -1933,8 +1933,8 @@ public class ChannelTextPane extends JTextPane implements LinkListener, CachedIm
             int startOffset = element.getStartOffset();
             int endOffset = element.getEndOffset() - 1;
             int length = endOffset - startOffset;
-//            MutableAttributeSet style = primary && !subduedHl ? styles.searchResult2(primary) : styles.searchResult(primary);
-            MutableAttributeSet style = primary ? styles.searchResult2(primary) : styles.searchResult(primary);
+//            MutableAttributeSet style = primary && !subduedHl ? styles.searchResult2() : styles.searchResult();
+            MutableAttributeSet style = primary ? styles.searchResult2() : styles.searchResult();
             doc.setCharacterAttributes(startOffset, length, style, false);
             if (primary) {
                 scrollManager.scrollToOffset(startOffset);
@@ -2092,7 +2092,7 @@ public class ChannelTextPane extends JTextPane implements LinkListener, CachedIm
                 if (StringUtil.toLowerCase(text).contains(searchText)) {
                     //this.setCaretPosition(startOffset);
                     //this.moveCaretPosition(endOffset);
-                    doc.setCharacterAttributes(startOffset, length, styles.searchResult(false), false);
+                    doc.setCharacterAttributes(startOffset, length, styles.searchResult(), false);
                     scrollManager.cancelScrollDownRequest();
                     scrollManager.scrollToOffset(startOffset);
                     //System.out.println(text);
@@ -4064,9 +4064,13 @@ public class ChannelTextPane extends JTextPane implements LinkListener, CachedIm
             //StyleConstants.setAlignment(deletedLine, StyleConstants.ALIGN_RIGHT);
             styles.put("deletedLine", deletedLine);
             
+            // The search/selection styles only set a background. Italic is
+            // left alone because it can't be restored when clearing: the
+            // selected line used to be forced italic, and the clear style
+            // either left it stuck italic or stripped italic from
+            // timestamps document-wide.
             SimpleAttributeSet searchResult = new SimpleAttributeSet();
             StyleConstants.setBackground(searchResult, styleServer.getColor("searchResult"));
-            StyleConstants.setItalic(searchResult, false);
             styles.put("searchResult", searchResult);
             
             SimpleAttributeSet searchResult2 = new SimpleAttributeSet();
@@ -4075,12 +4079,6 @@ public class ChannelTextPane extends JTextPane implements LinkListener, CachedIm
             
             SimpleAttributeSet clearSearchResult = new SimpleAttributeSet();
             StyleConstants.setBackground(clearSearchResult, new Color(0,0,0,0));
-            // Deliberately not touching italic here (unlike searchResult(),
-            // which explicitly preserves/restores it per-match): this style
-            // is applied to the entire document at once to clear search
-            // highlighting, and forcing italic off document-wide stripped
-            // italics from every legitimately-italic element (e.g.
-            // timestamps) until the next full style refresh.
             styles.put("clearSearchResult", clearSearchResult);
             
             setBackground(transparency(styleServer.getColor("background")));
@@ -4383,13 +4381,11 @@ public class ChannelTextPane extends JTextPane implements LinkListener, CachedIm
             return styles.get("highlight");
         }
         
-        public MutableAttributeSet searchResult(boolean italic) {
-            StyleConstants.setItalic(styles.get("searchResult"), italic);
+        public MutableAttributeSet searchResult() {
             return styles.get("searchResult");
         }
         
-        public MutableAttributeSet searchResult2(boolean italic) {
-            StyleConstants.setItalic(styles.get("searchResult2"), italic);
+        public MutableAttributeSet searchResult2() {
             return styles.get("searchResult2");
         }
         

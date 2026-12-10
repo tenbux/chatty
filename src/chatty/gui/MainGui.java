@@ -322,7 +322,9 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
                 || System.getProperty("java.version").equals("1.8.0_162")) {
             GuiUtil.installTextComponentFocusWorkaround();
         }
-        
+        // TODO: Diagnostic for the input box sometimes not accepting focus on macOS, remove once the cause is found
+        GuiUtil.installFocusLogging();
+
         ToolTipManager.sharedInstance().setInitialDelay(555);
         ToolTipManager.sharedInstance().setDismissDelay(20*1000);
         

@@ -571,6 +571,71 @@ public class GuiUtil {
         });
     }
     
+    /**
+     * Logs window and component focus changes, plus mouse presses on a chat
+     * input box together with the focus state at that moment, to the debug log
+     * with a "[Focus]" prefix.
+     */
+    public static void installFocusLogging() {
+        KeyboardFocusManager kfm = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+        for (String property : new String[]{"focusedWindow", "activeWindow", "focusOwner"}) {
+            kfm.addPropertyChangeListener(property, e -> {
+                LOGGER.log(Level.INFO, "[Focus] {0}: {1} -> {2}", new Object[]{
+                    property, describeForFocusLog(e.getOldValue()), describeForFocusLog(e.getNewValue())});
+            });
+        }
+        // The reported symptom is clicking the input box without getting a
+        // caret, so record the focus state on each such click and again after
+        // the click's focus request had time to complete. AWTEventListeners
+        // run before the component handles the press, so the first line is
+        // always the state from before the click.
+        Toolkit.getDefaultToolkit().addAWTEventListener(e -> {
+            if (e.getID() == MouseEvent.MOUSE_PRESSED
+                    && e.getSource() instanceof chatty.gui.components.ChannelEditBox input) {
+                logInputFocusState("Input clicked", input, kfm);
+                Timer timer = new Timer(250, t -> logInputFocusState("Input after click", input, kfm));
+                timer.setRepeats(false);
+                timer.start();
+            }
+        }, AWTEvent.MOUSE_EVENT_MASK);
+    }
+
+    private static void logInputFocusState(String label, JTextComponent input, KeyboardFocusManager kfm) {
+        Window window = SwingUtilities.getWindowAncestor(input);
+        LOGGER.log(Level.INFO, "[Focus] {0} in {1} (windowFocused={2}, active={3}, inputFocused={4}, caretVisible={5}, editable={6}, enabled={7}), focusedWindow={8}, focusOwner={9}", new Object[]{
+            label,
+            describeForFocusLog(window),
+            window != null && window.isFocused(),
+            window != null && window.isActive(),
+            input.isFocusOwner(),
+            input.getCaret() != null && input.getCaret().isVisible(),
+            input.isEditable(),
+            input.isEnabled(),
+            describeForFocusLog(kfm.getFocusedWindow()),
+            describeForFocusLog(kfm.getFocusOwner())});
+    }
+
+    private static String describeForFocusLog(Object o) {
+        if (o == null) {
+            return "none";
+        }
+        String type = o.getClass().getName();
+        // Window names, not titles: titles can include stream titles with
+        // emoji, the suspected trigger of the EDT stalls described in
+        // DebugWindow.printLine
+        if (o instanceof Frame || o instanceof Dialog) {
+            return type + "(" + ((Window) o).getName() + ")";
+        }
+        if (o instanceof Window w) {
+            return type + "(owner=" + describeForFocusLog(w.getOwner()) + ")";
+        }
+        if (o instanceof Component c) {
+            Window w = SwingUtilities.getWindowAncestor(c);
+            return type + (w != null ? " in " + describeForFocusLog(w) : "");
+        }
+        return type;
+    }
+
     public static void resetFocusTraversalKeys(Component comp) {
         comp.setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, null);
         comp.setFocusTraversalKeys(KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS, null);
