@@ -11,7 +11,9 @@ import java.awt.event.ActionListener;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Dialog to search text in the chat.
@@ -27,6 +29,7 @@ public class SearchDialog extends JDialog {
     
     private final Timer timer;
     private final JTextField searchText = new JTextField(20);
+    private final JCheckBox allChannels = new JCheckBox(Language.getString("searchDialog.allChannels"));
     //private final JCheckBox highlightAll = new JCheckBox("Highlight all occurences");
     
     private Channel chan;
@@ -68,11 +71,29 @@ public class SearchDialog extends JDialog {
         GuiUtil.smallButtonInsets(searchButton);
         searchButton.setFocusable(false);
         add(searchButton, gbc);
+        gbc.gridx = 0;
+        gbc.gridy = 1;
+        gbc.gridwidth = 2;
+        gbc.insets = new Insets(0, 5, 5, 5);
+        allChannels.setFocusable(false);
+        add(allChannels, gbc);
 
         timer = new Timer(NO_RESULT_COLOR_TIME, e -> searchText.setBackground(COLOR_NORMAL));
         timer.setRepeats(false);
         ActionListener listener = e -> {
-            if (!g.search(chan, searchText.getText())) {
+            boolean found;
+            if (allChannels.isSelected()) {
+                Channel hit = g.searchAllChannels(chan, searchText.getText());
+                found = hit != null;
+                if (found) {
+                    // Continue from where the match was found
+                    chan = hit;
+                }
+            }
+            else {
+                found = g.search(chan, searchText.getText());
+            }
+            if (!found) {
                 searchText.setBackground(COLOR_NO_RESULT);
                 timer.restart();
             }
@@ -94,6 +115,38 @@ public class SearchDialog extends JDialog {
     
     public void setChannel(Channel chan) {
         this.chan = chan;
+    }
+
+    /**
+     * Search channels one after another, wrapping around, until a search
+     * finds something. The start is searched again at the end, since a
+     * search that ran out of matches starts over from the newest line.
+     *
+     * @param <T> The channel type
+     * @param order All channels, in the order to search them
+     * @param start The channel to search first, if it's not in
+     * {@code order} all channels are searched once from the first
+     * @param searchNext Finds the next match in a channel, returns false if
+     * there are no more
+     * @return The channel where a match was found, or null if none was found
+     */
+    public static <T> T searchAcross(List<T> order, T start, Predicate<T> searchNext) {
+        int startIndex = order.indexOf(start);
+        if (startIndex == -1) {
+            for (T item : order) {
+                if (searchNext.test(item)) {
+                    return item;
+                }
+            }
+            return null;
+        }
+        for (int i = 0; i <= order.size(); i++) {
+            T item = order.get((startIndex + i) % order.size());
+            if (searchNext.test(item)) {
+                return item;
+            }
+        }
+        return null;
     }
     
 }

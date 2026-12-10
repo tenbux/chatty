@@ -4203,6 +4203,35 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
         }
         return chan.search(searchText);
     }
+
+    /**
+     * Find the next match, moving on to the next open channel when the
+     * current one has no more, and bring the channel with the match to the
+     * front. Should only be called from the EDT.
+     *
+     * @param start The channel to continue searching in
+     * @param searchText The text to search for
+     * @return The channel with the match, or null if none was found
+     */
+    public Channel searchAllChannels(Channel start, String searchText) {
+        List<Channel> order = channels.getChannels();
+        if (order.size() <= 1) {
+            // Keep the single-channel behavior, including the "no more
+            // results" feedback before starting over
+            return search(start, searchText) ? start : null;
+        }
+        Channel hit = SearchDialog.searchAcross(order, start, chan -> {
+            boolean found = chan.search(searchText);
+            if (!found) {
+                chan.resetSearch();
+            }
+            return found;
+        });
+        if (hit != null && hit != start) {
+            channels.switchToChannel(hit.getChannel());
+        }
+        return hit;
+    }
     
     public void resetSearch(Channel chan) {
         SwingUtilities.invokeLater(chan::resetSearch);
