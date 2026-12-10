@@ -48,4 +48,31 @@ public class RequestsTest {
         assertEquals(null, Requests.filterToken(null, "abc"));
     }
 
+    @Test
+    public void test_buildCreateClipUrl_noOptions_onlyBroadcaster() {
+        assertEquals("https://api.twitch.tv/helix/clips?broadcaster_id=123",
+                Requests.buildCreateClipUrl("123", null, -1));
+        assertEquals("https://api.twitch.tv/helix/clips?broadcaster_id=123",
+                Requests.buildCreateClipUrl("123", "", -1));
+    }
+
+    @Test
+    public void test_buildCreateClipUrl_titleAndDuration_encoded() {
+        assertEquals("https://api.twitch.tv/helix/clips?broadcaster_id=123&title=a+b%26c&duration=45",
+                Requests.buildCreateClipUrl("123", "a b&c", 45));
+    }
+
+    @Test
+    public void test_createClipErrorText_twitchMessage_included() {
+        String body = "{\"error\":\"Bad Request\",\"status\":400,\"message\":\"The category is not clippable.\"}";
+        assertEquals("Creating clip failed: The category is not clippable.",
+                Requests.createClipErrorText(body));
+    }
+
+    @Test
+    public void test_createClipErrorText_nullOrNotJson_generic() {
+        assertEquals("Creating clip failed", Requests.createClipErrorText(null));
+        assertEquals("Creating clip failed", Requests.createClipErrorText("<html>"));
+    }
+
 }

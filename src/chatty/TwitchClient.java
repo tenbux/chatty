@@ -1186,6 +1186,17 @@ public class TwitchClient {
     }
     
 
+    /**
+     * Check a clip duration against the range Twitch's Create Clip endpoint
+     * accepts.
+     *
+     * @param seconds The duration in seconds
+     * @return true if 5 to 60 seconds (inclusive)
+     */
+    static boolean isValidClipDuration(long seconds) {
+        return seconds >= 5 && seconds <= 60;
+    }
+    
     private void addCommands() {
         
         //---------------
@@ -1488,6 +1499,26 @@ public class TwitchClient {
         commands.add("automod_deny", p -> autoModCommandHelper.deny(p.getChannel(), p.getArgs()));
         commands.add("marker", p -> commandAddStreamMarker(p.room(), p.getArgs()));
         commands.add("createClip", p -> {
+            String title = null;
+            long durationSeconds = -1;
+            CommandParsedArgs args;
+            if (p.parsedArgs(0, 0).hasOption("t")) {
+                args = p.parsedArgs(2, 1);
+                if (args != null) {
+                    durationSeconds = DateTime.parseDurationSeconds(args.get(0, null));
+                    title = args.get(1, null);
+                }
+                if (args == null || !isValidClipDuration(durationSeconds)) {
+                    g.printLine(p.room(), "Invalid parameters: /createClip [-t <duration>] [<title>]");
+                    return;
+                }
+            }
+            else {
+                args = p.parsedArgs(1, 0);
+                if (args != null) {
+                    title = args.get(0, null);
+                }
+            }
             api.subscribe(ResultManager.Type.CREATE_CLIP, commands, (CreateClipResult) (editUrl, viewUrl, error) -> {
                 if (error != null) {
                     g.printLine(p.room(), error);
@@ -1499,7 +1530,7 @@ public class TwitchClient {
                     g.printInfo(p.room(), "Clip created (Edit Clip): "+viewUrl, tags);
                 }
             });
-            api.createClip(p.room().getStream());
+            api.createClip(p.room().getStream(), title, durationSeconds);
         });
         c.addNewCommands(commands, this);
         commands.add("addStreamHighlight", p -> commandAddStreamHighlight(p.room(), p.getArgs()));
