@@ -5,6 +5,7 @@ import chatty.Chatty;
 import chatty.gui.components.routing.RoutingTargetInfo;
 import chatty.gui.components.settings.SettingsUtil;
 import chatty.lang.Language;
+import chatty.util.MiscUtil;
 import chatty.util.dnd.DockLayout;
 
 import javax.swing.*;
@@ -92,6 +93,8 @@ public class MainMenu extends JMenuBar {
         extra.setMnemonic(KeyEvent.VK_E);
         help.setMnemonic(KeyEvent.VK_H);
         
+        installMacPreferencesHandler(actionListener);
+
         //------
         // Main
         //------
@@ -611,7 +614,24 @@ public class MainMenu extends JMenuBar {
                 repaint();
             }
         }
-        
+
+    }
+
+    /**
+     * On macOS, make the app menu's Settings item (and Cmd+,) open the
+     * Settings dialog. Does nothing on other systems.
+     *
+     * @param actionListener Receives the "settings" action
+     */
+    private void installMacPreferencesHandler(ActionListener actionListener) {
+        if (!MiscUtil.OS_MAC
+                || !Desktop.isDesktopSupported()
+                || !Desktop.getDesktop().isSupported(Desktop.Action.APP_PREFERENCES)) {
+            return;
+        }
+        Desktop.getDesktop().setPreferencesHandler(e -> SwingUtilities.invokeLater(() -> {
+            actionListener.actionPerformed(new ActionEvent(this, ActionEvent.ACTION_PERFORMED, "settings"));
+        }));
     }
 
 }
