@@ -316,6 +316,10 @@ public class TwitchConnection {
                 text = user.getDisplayNick() + " " + text;
             }
             return new UsernoticeInfo("Usernotice", text, months, false);
+        } else if (tags.isValue("msg-id", "viewermilestone")
+                && tags.isValue("msg-param-category", "watch-streak")) {
+            // Own label so Highlight/Ignore can target it with start:[Watch Streak]
+            return new UsernoticeInfo("Watch Streak", text, months, false);
         } else {
             // Just output like this if unknown, since Twitch keeps adding
             // new messages types for this
