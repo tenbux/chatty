@@ -50,6 +50,9 @@ public class GuiUtil {
     // Meta only, since Ctrl+W is the default hotkey for closing a tab
     static final KeyStroke MAC_CLOSE_STROKE = KeyStroke.getKeyStroke(KeyEvent.VK_W, KeyEvent.META_DOWN_MASK);
     
+    private static final int FOCUS_RECOVERY_DELAY_MS = 250;
+    private static final int FOCUS_RECOVERY_HELPER_MS = 100;
+    
     public static void smallButtonInsets(AbstractButton button) {
         button.setMargin(LaF.defaultButtonInsets() ? null : new Insets(-1, 10, -1, 10));
     }
@@ -645,6 +648,88 @@ public class GuiUtil {
             return type + (w != null ? " in " + describeForFocusLog(w) : "");
         }
         return type;
+    }
+
+    /**
+     * On macOS, gives a window its keyboard focus back when it was clicked but
+     * Java still has no focused window shortly afterwards. Does nothing on
+     * other systems. Each recovery is written to the debug log with a
+     * "[Focus]" prefix.
+     */
+    public static void installMacFocusRecovery() {
+        if (!MiscUtil.OS_MAC) {
+            return;
+        }
+        KeyboardFocusManager kfm = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+        Component[] clicked = new Component[1];
+        // Clicking an inactive window also starts out without a focused window,
+        // so give the regular focus event time to arrive first
+        Timer check = new Timer(FOCUS_RECOVERY_DELAY_MS, e -> recoverWindowFocus(clicked[0], kfm));
+        check.setRepeats(false);
+        Toolkit.getDefaultToolkit().addAWTEventListener(e -> {
+            if (kfm.getFocusedWindow() == null
+                    && e instanceof MouseEvent press && isFocusingPress(press)) {
+                clicked[0] = press.getComponent();
+                check.restart();
+            }
+        }, AWTEvent.MOUSE_EVENT_MASK);
+        // Once any window got focus there is nothing to recover. If it is lost
+        // again before the check, the user likely switched apps and must not be
+        // pulled back.
+        kfm.addPropertyChangeListener("focusedWindow", e -> {
+            if (e.getNewValue() != null) {
+                check.stop();
+            }
+        });
+    }
+
+    /**
+     * Whether this is a mouse press that should give its window focus. Cmd and
+     * Ctrl are excluded because macOS lets a Cmd+click act on a background
+     * window without activating it, and Ctrl+click is a right-click.
+     */
+    static boolean isFocusingPress(MouseEvent e) {
+        return e.getID() == MouseEvent.MOUSE_PRESSED
+                && e.getButton() == MouseEvent.BUTTON1
+                && !e.isMetaDown()
+                && !e.isControlDown();
+    }
+
+    /**
+     * Gives the window of the clicked component focus, and the component
+     * itself if it is a text component. Does nothing if a window is focused
+     * already or the clicked window can't have focus.
+     */
+    private static void recoverWindowFocus(Component clicked, KeyboardFocusManager kfm) {
+        Window window = clicked instanceof Window w ? w : SwingUtilities.getWindowAncestor(clicked);
+        if (kfm.getFocusedWindow() != null
+                || window == null || !window.isShowing() || !window.isFocusableWindow()) {
+            return;
+        }
+        // Java can miss that macOS gave a window focus (JDK-8311544). When that
+        // was simulated, toFront() and requestFocus() on the window had no
+        // effect, but moving focus to another window and back did.
+        LOGGER.log(Level.INFO, "[Focus] Recovering focus for {0}", describeForFocusLog(window));
+        JDialog helper = new JDialog(window);
+        helper.setUndecorated(true);
+        helper.setBounds(window.getX() + 5, window.getY() + 5, 1, 1);
+        helper.setVisible(true);
+        Timer close = new Timer(FOCUS_RECOVERY_HELPER_MS, e -> {
+            helper.dispose();
+            if (clicked instanceof JTextComponent) {
+                clicked.requestFocusInWindow();
+            }
+        });
+        close.setRepeats(false);
+        close.start();
+        Timer result = new Timer(FOCUS_RECOVERY_HELPER_MS + FOCUS_RECOVERY_DELAY_MS, e -> {
+            LOGGER.log(Level.INFO, "[Focus] After recovery: focusedWindow={0}, focusOwner={1}, clickedFocused={2}", new Object[]{
+                describeForFocusLog(kfm.getFocusedWindow()),
+                describeForFocusLog(kfm.getFocusOwner()),
+                clicked.isFocusOwner()});
+        });
+        result.setRepeats(false);
+        result.start();
     }
 
     public static void resetFocusTraversalKeys(Component comp) {
