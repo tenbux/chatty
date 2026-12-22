@@ -668,7 +668,7 @@ public class TwitchClient {
      * @param except 
      */
     private void closeAllChannelsExcept(String[] except) {
-        Set<String> copy = c.getOpenChannels();
+        Set<String> copy = c.getChannelsToRejoin();
         for (String channel : copy) {
             if (!Arrays.asList(except).contains(channel)) {
                 closeChannel(channel);
@@ -792,7 +792,7 @@ public class TwitchClient {
     
     public final void prepareConnectionAnyChannel(String server, String ports) {
         String channel = null;
-        if (c.getOpenChannels().isEmpty()) {
+        if (c.getChannelsToRejoin().isEmpty()) {
             channel = settings.getString("channel");
         }
         prepareConnection(server, ports, channel);
@@ -847,7 +847,8 @@ public class TwitchClient {
      * @param name The username to use for connecting.
      * @param password The password to connect with.
      * @param channel The channel(s) to join after connecting, if this is null
-     * then it rejoins the currently open channels (if any)
+     * then it rejoins the channels that are open or still waiting to be
+     * joined (if any)
      * @param server The server to connect to.
      * @param ports The port to connect to.
      * @return true if no formal error occured, false otherwise
@@ -869,10 +870,10 @@ public class TwitchClient {
         }
         
         String[] autojoin;
-        Set<String> openChannels = c.getOpenChannels();
+        Set<String> channelsToRejoin = c.getChannelsToRejoin();
         if (channel == null) {
-            autojoin = new String[openChannels.size()];
-            openChannels.toArray(autojoin);
+            autojoin = new String[channelsToRejoin.size()];
+            channelsToRejoin.toArray(autojoin);
         } else {
             autojoin = Helper.parseChannels(channel);
         }

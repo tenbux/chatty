@@ -70,6 +70,12 @@ public class TwitchConnection {
     private final Set<String> openChannels = Collections.synchronizedSet(new HashSet<>());
     
     /**
+     * Channels that are waiting for their JOIN to be sent. The join queue is
+     * cleared on disconnect, so without this they would be lost on reconnect.
+     */
+    private final Set<String> pendingJoins = Collections.synchronizedSet(new HashSet<>());
+    
+    /**
      * Channels to join first on reconnect, called on the IRC thread.
      */
     private volatile Supplier<List<String>> joinPrioritySupplier;
@@ -353,6 +359,22 @@ public class TwitchConnection {
         }
     }
     
+    /**
+     * Channels that should be joined after reconnecting: all open channels and
+     * those that were scheduled to be joined, but not attempted yet.
+     *
+     * @return A new Set of channel names (with leading #)
+     */
+    public Set<String> getChannelsToRejoin() {
+        Set<String> result;
+        // Read before the open channels, since channels move from here to there
+        synchronized(pendingJoins) {
+            result = new HashSet<>(pendingJoins);
+        }
+        result.addAll(getOpenChannels());
+        return result;
+    }
+    
     public Set<Room> getOpenRooms() {
         Set<String> chans = getOpenChannels();
         Set<Room> result = new HashSet<>();
@@ -415,6 +437,7 @@ public class TwitchConnection {
         }
         partChannel(channel);
         openChannels.remove(channel);
+        pendingJoins.remove(channel);
         users.clear(channel);
         irc.cancelJoinAttempt(channel);
     }
@@ -509,6 +532,13 @@ public class TwitchConnection {
         users.setLocalUsername(username);
         this.password = password;
         this.autojoin = autojoin;
+        synchronized(pendingJoins) {
+            // Replaces any channels left over from the previous connection
+            pendingJoins.clear();
+            for (String channel : autojoin) {
+                pendingJoins.add(StringUtil.toLowerCase(channel));
+            }
+        }
         connect();
     }
     
@@ -688,6 +718,7 @@ public class TwitchConnection {
     
 
     private void join(String channel) {
+        pendingJoins.add(StringUtil.toLowerCase(channel));
         irc.joinChannel(channel);
     }
     
@@ -940,8 +971,15 @@ public class TwitchConnection {
             }
 
             if (autojoin != null) {
-                listener.onJoinScheduled(Arrays.asList(autojoin));
+                List<String> toJoin = new ArrayList<>();
                 for (String channel : autojoin) {
+                    // May have been closed while still trying to connect
+                    if (pendingJoins.contains(StringUtil.toLowerCase(channel))) {
+                        toJoin.add(channel);
+                    }
+                }
+                listener.onJoinScheduled(toJoin);
+                for (String channel : toJoin) {
                     join(channel);
                 }
                 /**
@@ -951,7 +989,7 @@ public class TwitchConnection {
                 autojoin = null;
             } else {
                 Supplier<List<String>> priority = joinPrioritySupplier;
-                joinChannels(orderForJoin(getOpenChannels(), priority == null ? null : priority.get()));
+                joinChannels(orderForJoin(getChannelsToRejoin(), priority == null ? null : priority.get()));
             }
             listener.onRegistered();
         }
@@ -1007,6 +1045,7 @@ public class TwitchConnection {
             if (this == irc) {
                 listener.onJoinAttempt(rooms.getRoom(channel));
                 openChannels.add(channel);
+                pendingJoins.remove(channel);
             }
         }
 
