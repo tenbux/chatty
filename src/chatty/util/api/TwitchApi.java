@@ -64,6 +64,7 @@ public class TwitchApi {
     protected volatile String localUserId;
 
     protected final Requests requests;
+    private final UnlockedEmotesLoader unlockedEmotesLoader;
 
     public TwitchApi(TwitchApiResultListener apiResultListener,
             StreamInfoListener streamInfoListener) {
@@ -79,6 +80,7 @@ public class TwitchApi {
         userInfoManager = new UserInfoManager(this);
         chatterLiveStatus = new ChatterLiveStatus(ids -> requests.requestChatterLiveStatus(ids));
         emoticonManager2 = new EmoticonManager2(resultListener, requests);
+        unlockedEmotesLoader = new UnlockedEmotesLoader(requests::requestUserEmotes, update -> resultListener.receivedEmoticons(update));
         blockedTermsManager = new BlockedTermsManager(requests);
         m = new CachedBulkManager<>((manager, asap, normal, backlog) -> {
             Set<Req> requests = manager.makeAndSetRequested(asap, normal, backlog, 1);
@@ -186,6 +188,18 @@ public class TwitchApi {
     
     public void refreshSets(Set<String> emotesets) {
         emoticonManager2.refresh(emotesets);
+    }
+    
+    /**
+     * Request the Twitch emotes the current user has unlocked. Requires
+     * {@link TokenInfo.Scope#USER_READ_EMOTES}.
+     */
+    public void requestUnlockedEmotes() {
+        unlockedEmotesLoader.load(localUserId, defaultToken);
+    }
+    
+    public void clearUnlockedEmotes() {
+        unlockedEmotesLoader.clear();
     }
     
     public void requestEmotesNow() {

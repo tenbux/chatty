@@ -72,4 +72,80 @@ public class EmoticonsTest {
                 emoticons.getUsableEmotesByStream("somechannel").contains(channelEmote));
     }
 
+    private static Emoticon twitchEmote(String id, String code, String emoteset) {
+        return new Emoticon.Builder(Emoticon.Type.TWITCH, code)
+                .setStringId(id)
+                .setEmoteset(emoteset)
+                .build();
+    }
+
+    private static void setUnlocked(Emoticons emoticons, Emoticon... emotes) {
+        emoticons.updateEmoticons(new EmoticonUpdate.Builder(new HashSet<>(Arrays.asList(emotes)))
+                .setSource(EmoticonUpdate.Source.HELIX_USER)
+                .build());
+    }
+
+    @Test
+    public void test_unlockedEmotes_emotesetsChange_staysUsable() {
+        Emoticons emoticons = new Emoticons();
+        Emoticon known = twitchEmote("1", "KappaRare", "uuid");
+        Emoticon unknown = twitchEmote("2", "HypeEmote", "");
+        setUnlocked(emoticons, known, unknown);
+
+        emoticons.updateLocalEmotes(new HashSet<>(Arrays.asList("0", "5")));
+
+        Assert.assertEquals(Set.of(known, unknown), new HashSet<>(emoticons.getUnlockedTwitchEmotes()));
+        Assert.assertTrue(emoticons.getUsableGlobalTwitchEmotes().containsAll(Set.of(known, unknown)));
+        Assert.assertTrue(emoticons.isUnlocked(unknown));
+        Assert.assertFalse("unlocks aren't available to everyone",
+                emoticons.getGlobalTwitchEmotes().contains(unknown));
+    }
+
+    @Test
+    public void test_unlockedEmotes_replaced_removesOldOnes() {
+        Emoticons emoticons = new Emoticons();
+        Emoticon lost = twitchEmote("1", "Lost", "");
+        Emoticon viaEmoteset = twitchEmote("2", "ViaSet", "5");
+        emoticons.updateLocalEmotes(new HashSet<>(Arrays.asList("5")));
+        setUnlocked(emoticons, lost, viaEmoteset);
+
+        setUnlocked(emoticons);
+
+        Assert.assertTrue(emoticons.getUnlockedTwitchEmotes().isEmpty());
+        Assert.assertFalse(emoticons.getUsableGlobalTwitchEmotes().contains(lost));
+        Assert.assertTrue("still accessible through its emoteset",
+                emoticons.getUsableGlobalTwitchEmotes().contains(viaEmoteset));
+    }
+
+    @Test
+    public void test_unlockedEmotes_sameIdFromEmoteset_isUsableOnce() {
+        for (boolean isUnlockFirst : new boolean[]{true, false}) {
+            Emoticons emoticons = new Emoticons();
+            emoticons.updateLocalEmotes(new HashSet<>(Arrays.asList("5")));
+            Emoticon fromSet = twitchEmote("1", "Dup", "5");
+            Emoticon unlocked = twitchEmote("1", "Dup", "");
+            if (isUnlockFirst) {
+                setUnlocked(emoticons, unlocked);
+                emoticons.addEmoticons(new HashSet<>(Arrays.asList(fromSet)));
+            }
+            else {
+                emoticons.addEmoticons(new HashSet<>(Arrays.asList(fromSet)));
+                setUnlocked(emoticons, unlocked);
+            }
+            Assert.assertEquals(Set.of(fromSet), new HashSet<>(emoticons.getUsableGlobalTwitchEmotes()));
+            Assert.assertSame("same object as in chat, so animations stay synchronized",
+                    fromSet, emoticons.getUnlockedTwitchEmotes().iterator().next());
+        }
+    }
+
+    @Test
+    public void test_unlockedEmotes_seenInChatBefore_keepsEmotesetFromUnlock() {
+        Emoticons emoticons = new Emoticons();
+        emoticons.addTempEmoticon(twitchEmote("1", "KappaRare", Emoticon.SET_UNKNOWN));
+
+        setUnlocked(emoticons, twitchEmote("1", "KappaRare", "uuid"));
+
+        Assert.assertEquals("uuid", emoticons.getUnlockedTwitchEmotes().iterator().next().emoteset);
+    }
+
 }

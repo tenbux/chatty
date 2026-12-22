@@ -28,7 +28,8 @@ public class TokenInfo {
                 Scope.WHISPER_MANAGE,
                 Scope.MANAGE_COLOR,
                 Scope.FOLLOWS,
-                Scope.CLIPS_EDIT
+                Scope.CLIPS_EDIT,
+                Scope.USER_READ_EMOTES
         ),
         MODERATION("moderation",
                 Scope.MANAGE_CHAT,
@@ -122,7 +123,8 @@ public class TokenInfo {
         MANAGE_SUSPICIOUS_USERS("moderator:manage:suspicious_users", "manageSuspiciousUsers"),
         CLIPS_EDIT("clips:edit", "editClips"),
         USER_READ_CHAT("user:read:chat", "userReadChat"),
-        USER_WRITE_CHAT("user:write:chat", "userWriteChat");
+        USER_WRITE_CHAT("user:write:chat", "userWriteChat"),
+        USER_READ_EMOTES("user:read:emotes", "userReadEmotes");
         
         public final String scope;
         public final String label;

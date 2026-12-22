@@ -3800,6 +3800,7 @@ public class TwitchClient {
         @Override
         public void onRegistered() {
             g.updateHighlightSetUsername(c.getUsername());
+            g.updateUnlockedEmotes();
             //pubsub.listenModLog(c.getUsername(), settings.getString("token"));
         }
 

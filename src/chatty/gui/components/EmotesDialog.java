@@ -1131,7 +1131,9 @@ public class EmotesDialog extends JDialog {
             // Sort out emotes that the user probably doesn't have access to
             List<Emoticon> subEmotesNotSubbedTo = new ArrayList<>();
             for (Emoticon emote : favs) {
-                if (!emote.hasGlobalEmoteset() && !localUserEmotesets.contains(emote.emoteset)) {
+                if (!emote.hasGlobalEmoteset()
+                        && !localUserEmotesets.contains(emote.emoteset)
+                        && !emoteManager.isUnlocked(emote)) {
                     subEmotesNotSubbedTo.add(emote);
                 }
             }
@@ -1510,6 +1512,7 @@ public class EmotesDialog extends JDialog {
         protected void updateEmotes() {
             reset();
             Set<Emoticon> emotes = emoteManager.getGlobalTwitchEmotes();
+            addEmotesSection(emoteManager.getUnlockedTwitchEmotes(), Language.getString("emotesDialog.unlockedTwitch"), "$unlockedTwitch$");
             addEmotesSection(emotes, Language.getString("emotesDialog.globalTwitch"));
             Collection<Emoticon> smilies = emoteManager.getSmilies();
             if (smilies != null) {
@@ -1698,7 +1701,7 @@ public class EmotesDialog extends JDialog {
             } else {
                 addInfo(panel2, Language.getString("emotesDialog.details.access"),
                         Language.getString("emotesDialog.details.restricted"));
-                if (localUserEmotesets.contains(emote.emoteset)) {
+                if (localUserEmotesets.contains(emote.emoteset) || emoteManager.isUnlocked(emote)) {
                     addInfo(panel2, "", Language.getString("emotesDialog.details.accessAvailable"));
                 }
             }

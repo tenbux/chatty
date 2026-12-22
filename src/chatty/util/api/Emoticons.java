@@ -125,6 +125,18 @@ public class Emoticons {
      */
     private final Set<Emoticon> localEmotes = new HashSet<>();
     
+    /**
+     * Twitch Emotes the local user has unlocked, by their Twitch Emote Id. Kept
+     * separately because access to these can't be determined by emoteset, which
+     * may be empty or not part of the local emotesets.
+     */
+    private final Map<String, Emoticon> unlockedTwitchEmotes = new HashMap<>();
+    
+    /**
+     * The emotes added to usableGlobalEmotes based on unlockedTwitchEmotes.
+     */
+    private final Set<Emoticon> usableUnlockedEmotes = new HashSet<>();
+    
     private final Set<Emoticon> smilies = new HashSet<>();
     
     /**
@@ -220,6 +232,10 @@ public class Emoticons {
     }
     
     public void updateEmoticons(EmoticonUpdate update) {
+        if (update.source == EmoticonUpdate.Source.HELIX_USER) {
+            setUnlockedTwitchEmotes(update.emotesToAdd);
+            return;
+        }
         removeEmoticons(update);
         if (!update.emotesToAdd.isEmpty()) {
             addEmoticons(update.emotesToAdd);
@@ -242,6 +258,68 @@ public class Emoticons {
                 infoBySet.put(info.emoteset_id(), info);
             }
         }
+    }
+    
+    private void setUnlockedTwitchEmotes(Set<Emoticon> emotes) {
+        unlockedTwitchEmotes.clear();
+        for (Emoticon emote : emotes) {
+            unlockedTwitchEmotes.put(emote.stringId, emote);
+            Emoticon existing = twitchEmotesById.get(emote.stringId);
+            // Emotes first seen in chat are added without a known emoteset
+            if (existing == null || Emoticon.SET_UNKNOWN.equals(existing.emoteset)
+                    && !Emoticon.SET_UNKNOWN.equals(emote.emoteset)) {
+                twitchEmotesById.put(emote.stringId, emote);
+            }
+        }
+        updateUsableUnlockedEmotes();
+        LOGGER.info("Set " + unlockedTwitchEmotes.size() + " unlocked Twitch emotes");
+        findFavorites();
+    }
+    
+    /**
+     * Add the unlocked emotes to the usable emotes, except for those already
+     * usable for another reason. Must be called when any of these change.
+     */
+    private void updateUsableUnlockedEmotes() {
+        for (Emoticon emote : usableUnlockedEmotes) {
+            if (!localEmotesets.contains(emote.emoteset)) {
+                usableGlobalEmotes.remove(emote);
+            }
+        }
+        usableUnlockedEmotes.clear();
+        if (unlockedTwitchEmotes.isEmpty()) {
+            return;
+        }
+        Set<String> usableIds = new HashSet<>();
+        for (Emoticon emote : usableGlobalEmotes.getTwitch()) {
+            usableIds.add(emote.stringId);
+        }
+        for (Emoticon emote : getUnlockedTwitchEmotes()) {
+            if (!usableIds.contains(emote.stringId)) {
+                usableGlobalEmotes.add(emote);
+                usableUnlockedEmotes.add(emote);
+            }
+        }
+    }
+    
+    /**
+     * Twitch Emotes the local user has unlocked, for example through Hype
+     * Trains or rewards.
+     * 
+     * @return A new collection, never null
+     */
+    public Collection<Emoticon> getUnlockedTwitchEmotes() {
+        List<Emoticon> result = new ArrayList<>();
+        for (Emoticon emote : unlockedTwitchEmotes.values()) {
+            // Same object as for received messages, so animations are in sync
+            result.add(twitchEmotesById.getOrDefault(emote.stringId, emote));
+        }
+        return result;
+    }
+    
+    public boolean isUnlocked(Emoticon emote) {
+        return emote.type == Emoticon.Type.TWITCH
+                && unlockedTwitchEmotes.containsKey(emote.stringId);
     }
     
     private void removeEmoticons(EmoticonUpdate update) {
@@ -377,6 +455,7 @@ public class Emoticons {
                 streamEmoticons.size(),
                 globalTwitchEmotes.size(),
                 otherGlobalEmotes.size()));
+        updateUsableUnlockedEmotes();
         findFavorites();
     }
     
@@ -642,6 +721,7 @@ public class Emoticons {
                     usableGlobalEmotes.add(emote);
                 }
             }
+            updateUsableUnlockedEmotes();
         }
         /**
          * Channel-specific emotes used to use "allEmotesets" to accomodate

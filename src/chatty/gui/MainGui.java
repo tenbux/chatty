@@ -1714,6 +1714,7 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
                     client.settings.setString("username", "");
                     client.settings.setString("userid", "");
                     client.settings.listClear("scopes");
+                    client.api.clearUnlockedEmotes();
                     updateConnectionDialog(null);
                     tokenDialog.update("", "");
                     updateTokenScopes();
@@ -4879,6 +4880,7 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
         }
         else if (type.equals("globaltwitch")) {
             client.api.refreshSets(new HashSet<>(List.of("0")));
+            updateUnlockedEmotes();
         }
         else if (type.equals("globalother")) {
             if (client.settings.getBoolean("ffz")) {
@@ -4890,6 +4892,19 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
             if (client.settings.getBoolean("seventv")) {
                 client.sevenTV.requestEmotes(null, true);
             }
+        }
+    }
+    
+    /**
+     * Load the Twitch emotes the user has unlocked, or remove them if the
+     * current login doesn't allow it.
+     */
+    public void updateUnlockedEmotes() {
+        if (AccessChecker.hasScope(TokenInfo.Scope.USER_READ_EMOTES)) {
+            client.api.requestUnlockedEmotes();
+        }
+        else {
+            client.api.clearUnlockedEmotes();
         }
     }
     
@@ -5154,6 +5169,9 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
             manuallyChangedToken = null;
         }
         setTokenScopes(tokenInfo);
+        if (tokenInfo != null) {
+            updateUnlockedEmotes();
+        }
         // Always close the get token dialog, if it's not open, nevermind ;)
         tokenGetDialog.setVisible(false);
         // Show result in the token dialog

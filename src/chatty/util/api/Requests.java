@@ -931,6 +931,14 @@ public class Requests {
         }
     }
     
+    public void requestUserEmotes(String userId, String token, String cursor, UnlockedEmotesLoader.PageListener listener) {
+        String url = "https://api.twitch.tv/helix/chat/emotes/user";
+        url = cursor == null
+                ? makeUrl(url, "user_id", userId)
+                : makeUrl(url, "user_id", userId, "after", cursor);
+        newApi.add(url, "GET", token, r -> listener.result(r.responseCode() == 200 ? r.text() : null));
+    }
+    
     public void requestCheerEmoticons(String channelId, String stream) {
         String url = "https://api.twitch.tv/helix/bits/cheermotes?broadcaster_id="+channelId;
         newApi.add(url, "GET", api.defaultToken, r -> api.cheersManager2.dataReceived(r.text(), stream, channelId));

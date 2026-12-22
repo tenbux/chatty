@@ -107,5 +107,54 @@ public class EmoticonParsing {
         }
         return null;
     }
+    
+    /**
+     * Emote types in the user emotes response that aren't unlocks. The other
+     * types aren't listed anywhere because Twitch returns an empty type for
+     * ones that aren't documented.
+     */
+    private static final Set<String> NOT_UNLOCKED_TYPES = Set.of(
+            "subscriptions", "follower", "bitstier", "globals", "smilies");
+    
+    /**
+     * Parse a page of the user emotes response, only returning emotes the user
+     * has unlocked, so for example no subscriber or global emotes.
+     * 
+     * @param json
+     * @return The emotes (may be empty), or null if the response is invalid
+     */
+    protected static Set<Emoticon> parseUnlockedEmotes(String json) {
+        if (json == null) {
+            return null;
+        }
+        try {
+            Set<Emoticon> result = new HashSet<>();
+            JSONObject root = (JSONObject) new JSONParser().parse(json);
+            for (Object o : (JSONArray) root.get("data")) {
+                JSONObject entry = (JSONObject) o;
+                String id = JSONUtil.getString(entry, "id");
+                String code = JSONUtil.getString(entry, "name");
+                String type = JSONUtil.getString(entry, "emote_type", "");
+                // Must not be null, since that would make it a global emote
+                String set = JSONUtil.getString(entry, "emote_set_id", Emoticon.SET_UNKNOWN);
+                if (StringUtil.isNullOrEmpty(id)
+                        || StringUtil.isNullOrEmpty(code)
+                        || NOT_UNLOCKED_TYPES.contains(type)
+                        || Emoticon.SET_GLOBAL.equals(set)) {
+                    continue;
+                }
+                result.add(new Emoticon.Builder(Emoticon.Type.TWITCH, code)
+                        .setStringId(id)
+                        .setEmoteset(set)
+                        .setEmotesetInfo(type)
+                        .build());
+            }
+            return result;
+        }
+        catch (Exception ex) {
+            LOGGER.warning("Error parsing unlocked emotes: " + ex);
+        }
+        return null;
+    }
 
 }
