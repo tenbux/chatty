@@ -10,6 +10,7 @@ import chatty.gui.components.textpane.InfoMessage;
 import chatty.gui.components.textpane.Message;
 import chatty.util.Timestamp;
 import chatty.util.colors.ColorCorrector;
+import chatty.util.api.eventsub.payloads.ModActionPayload;
 
 import javax.swing.*;
 import javax.swing.text.MutableAttributeSet;
@@ -337,6 +338,24 @@ public class RoutingTarget {
     public void addBan(User user, long duration, String reason, String targetMsgId) {
         performForChannel(user.getChannel(), false,
                 t -> t.userBanned(user, duration, reason, targetMsgId));
+    }
+    
+    /**
+     * @see ChannelTextPane#setAutoModOutcome(ModActionPayload, boolean)
+     */
+    public void setAutoModOutcome(ModActionPayload data, boolean showActionBy) {
+        for (TextPane textPane : textPanes.values()) {
+            textPane.setAutoModOutcome(data, showActionBy);
+        }
+    }
+    
+    /**
+     * @see ChannelTextPane#removeAutoModLinks(String)
+     */
+    public void removeAutoModLinks(String msgId) {
+        for (TextPane textPane : textPanes.values()) {
+            textPane.removeAutoModLinks(msgId);
+        }
     }
     
     public void refreshStyles() {

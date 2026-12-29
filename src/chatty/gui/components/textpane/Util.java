@@ -107,8 +107,9 @@ public class Util {
                 // After last User element
                 start = i + 1;
             }
-            if (element.getAttributes().isDefined(ChannelTextPane.Attribute.IS_APPENDED_INFO)) {
-                // Stop before appended info
+            if (element.getAttributes().isDefined(ChannelTextPane.Attribute.IS_APPENDED_INFO)
+                    || element.getAttributes().isDefined(ChannelTextPane.Attribute.AUTOMOD_LINKS)) {
+                // Stop before anything added behind the message
                 end = i - 1;
                 break;
             }

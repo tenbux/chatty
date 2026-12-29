@@ -41,13 +41,13 @@ public class AutoModCommandHelper {
     }
 
     public void requestResult(TwitchApi.AutoModAction action, String msgId, TwitchApi.AutoModActionResult result) {
-        if (pendingApprove.containsKey(msgId)) {
+        if (action == TwitchApi.AutoModAction.ALLOW && pendingApprove.containsKey(msgId)) {
             if (result != TwitchApi.AutoModActionResult.SUCCESS) {
                 gui.printSystem("[AutoMod/Approve] Error: "+result.errorMessage);
             }
             pendingApprove.remove(msgId);
         }
-        if (pendingDeny.containsKey(msgId)) {
+        if (action == TwitchApi.AutoModAction.DENY && pendingDeny.containsKey(msgId)) {
             if (result != TwitchApi.AutoModActionResult.SUCCESS) {
                 gui.printSystem("[AutoMod/Deny] Error: "+result.errorMessage);
             }

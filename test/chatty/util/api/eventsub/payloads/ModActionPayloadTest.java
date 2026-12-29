@@ -80,6 +80,16 @@ public class ModActionPayloadTest {
     }
 
     @Test
+    public void test_decodeAutomodUpdate_noModerator_createdByIsEmpty() throws Exception {
+        JSONObject payload = heldPayload("\"reason\":\"automod\",\"automod\":null,"
+                + "\"status\":\"expired\",\"moderator_user_login\":null");
+
+        ModActionPayload data = ModActionPayload.decodeAutomodUpdate(payload);
+
+        assertEquals("", data.created_by);
+    }
+
+    @Test
     public void test_getReason_blockedTermNullElement_skipped() throws Exception {
         JSONObject payload = heldPayload("\"reason\":\"blocked_term\","
                 + "\"blocked_term\":{\"terms_found\":[null]}");

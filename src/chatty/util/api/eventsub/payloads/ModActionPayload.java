@@ -139,7 +139,7 @@ public class ModActionPayload extends Payload {
             if (action.isValid()) {
                 return new ModActionPayload(
                         action.action,
-                        JSONUtil.getString(event, "moderator_user_login"),
+                        JSONUtil.getString(event, "moderator_user_login", ""),
                         action,
                         JSONUtil.getString(event, "broadcaster_user_login"),
                         JSONUtil.getString(event, "source_broadcaster_user_login"));

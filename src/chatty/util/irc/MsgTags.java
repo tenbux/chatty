@@ -271,7 +271,7 @@ public class MsgTags extends IrcMsgTags {
     public record Link(Type type, String target, String label, int startIndex, int endIndex) {
 
         public enum Type {
-                JOIN, URL, RESEND
+                JOIN, URL, RESEND, AUTOMOD_APPROVE, AUTOMOD_DENY
             }
 
         public Link(Type type, String target, int startIndex, int endIndex) {

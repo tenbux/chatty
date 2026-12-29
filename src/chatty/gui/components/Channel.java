@@ -27,6 +27,7 @@ import chatty.util.api.eventsub.payloads.SuspiciousMessagePayload;
 import chatty.util.colors.ColorCorrectionNew;
 import chatty.util.commands.CustomCommand;
 import chatty.util.commands.Parameters;
+import chatty.util.api.eventsub.payloads.ModActionPayload;
 
 import javax.swing.*;
 import javax.swing.text.JTextComponent;
@@ -726,6 +727,20 @@ public final class Channel extends JPanel {
     
     public void printInfoMessage(InfoMessage message) {
         text.printInfoMessage(message);
+    }
+    
+    /**
+     * @see ChannelTextPane#setAutoModOutcome(ModActionPayload, boolean)
+     */
+    public void setAutoModOutcome(ModActionPayload data, boolean showActionBy) {
+        text.setAutoModOutcome(data, showActionBy);
+    }
+    
+    /**
+     * @see ChannelTextPane#removeAutoModLinks(String)
+     */
+    public void removeAutoModLinks(String msgId) {
+        text.removeAutoModLinks(msgId);
     }
     
     public void userBanned(User user, long duration, String reason, String id) {

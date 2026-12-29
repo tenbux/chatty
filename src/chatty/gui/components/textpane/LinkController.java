@@ -192,8 +192,10 @@ public class LinkController extends MouseAdapter {
                 linkListener.linkClicked(url);
             }
         } else if ((link = getGeneralLink(element)) != null) {
-            for (UserListener listener : userListener) {
-                listener.linkClicked(channel, link);
+            if (isLinkClick(link, e.isPopupTrigger())) {
+                for (UserListener listener : userListener) {
+                    listener.linkClicked(channel, link);
+                }
             }
         } else if ((user = getUser(element)) != null
                 || (user = getMention(element)) != null) {
@@ -402,6 +404,21 @@ public class LinkController extends MouseAdapter {
         return deleted;
     }
     
+    /**
+     * Whether a left click on the link should activate it.
+     *
+     * @param link The clicked link
+     * @param isPopupTrigger Whether the click also requests a context menu
+     * @return true if the link should be activated
+     */
+    static boolean isLinkClick(MsgTags.Link link, boolean isPopupTrigger) {
+        // On macOS Ctrl+click is a left click that requests the context menu,
+        // which shouldn't handle a held message, since that can't be undone
+        return !isPopupTrigger
+                || (link.type() != MsgTags.Link.Type.AUTOMOD_APPROVE
+                && link.type() != MsgTags.Link.Type.AUTOMOD_DENY);
+    }
+
     private MsgTags.Link getGeneralLink(Element e) {
         return (MsgTags.Link)(e.getAttributes().getAttribute(ChannelTextPane.Attribute.GENERAL_LINK));
     }
@@ -585,7 +602,7 @@ public class LinkController extends MouseAdapter {
                         yield new StreamsContextMenu(Collections.singletonList(c), contextMenuListener);
                     }
                     case URL -> new UrlContextMenu(link.target(), false, contextMenuListener);
-                    case RESEND -> null;
+                    case RESEND, AUTOMOD_APPROVE, AUTOMOD_DENY -> null;
                 };
             }
             else if (emoteImage != null) {

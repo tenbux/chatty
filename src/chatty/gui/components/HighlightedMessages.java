@@ -16,6 +16,7 @@ import chatty.util.api.Emoticons.TagEmotes;
 import chatty.util.colors.ColorCorrector;
 import chatty.util.dnd.DockContent;
 import chatty.util.irc.MsgTags;
+import chatty.util.api.eventsub.payloads.ModActionPayload;
 
 import javax.swing.*;
 import javax.swing.text.MutableAttributeSet;
@@ -276,6 +277,20 @@ public class HighlightedMessages extends JDialog {
      */
     public void addBan(User user, long duration, String reason, String targetMsgId) {
         messages.userBanned(user, duration, reason, targetMsgId);
+    }
+    
+    /**
+     * @see ChannelTextPane#setAutoModOutcome(ModActionPayload, boolean)
+     */
+    public void setAutoModOutcome(ModActionPayload data, boolean showActionBy) {
+        messages.setAutoModOutcome(data, showActionBy);
+    }
+    
+    /**
+     * @see ChannelTextPane#removeAutoModLinks(String)
+     */
+    public void removeAutoModLinks(String msgId) {
+        messages.removeAutoModLinks(msgId);
     }
     
     private void messageAdded(String channel) {

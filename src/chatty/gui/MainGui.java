@@ -2751,6 +2751,12 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
                 case RESEND:
                     client.resendMessage(link.target());
                     break;
+                case AUTOMOD_APPROVE:
+                    client.approveAutoModMessage(link.target());
+                    break;
+                case AUTOMOD_DENY:
+                    client.denyAutoModMessage(link.target());
+                    break;
             }
         }
         
@@ -4329,6 +4335,14 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
 
             // Moderator Actions apparently apply to all rooms
             Collection<Channel> chans = channels.getExistingChannelsByOwner(channel);
+            if (ModLogInfo.isAutoModAction(data)) {
+                // The held message can be in places the ModLogInfo below isn't
+                // output to, depending on settings and what matches its text
+                boolean showActionBy = client.settings.getBoolean("showActionBy");
+                chans.forEach(chan -> chan.setAutoModOutcome(data, showActionBy));
+                highlightedMessages.setAutoModOutcome(data, showActionBy);
+                routingManager.setAutoModOutcome(data, showActionBy);
+            }
             if (!chans.isEmpty()
                     && data.type != ModActionPayload.Type.AUTOMOD_FILTERED
                     && data.type != ModActionPayload.Type.UNMODDED) {
@@ -4433,7 +4447,19 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
     }
     
     public void autoModRequestResult(TwitchApi.AutoModAction action, String msgId, TwitchApi.AutoModActionResult result) {
-        SwingUtilities.invokeLater(() -> autoModDialog.requestResult(action, msgId, result));
+        SwingUtilities.invokeLater(() -> {
+            autoModDialog.requestResult(action, msgId, result);
+            if (result == TwitchApi.AutoModActionResult.SUCCESS
+                    || result == TwitchApi.AutoModActionResult.ALREADY_PROCESSED) {
+                // The EventSub update isn't received for channels that have
+                // been closed, but Highlights and Custom Tabs keep the message
+                for (Channel channel : channels.allChannels()) {
+                    channel.removeAutoModLinks(msgId);
+                }
+                highlightedMessages.removeAutoModLinks(msgId);
+                routingManager.removeAutoModLinks(msgId);
+            }
+        });
     }
     
     /**

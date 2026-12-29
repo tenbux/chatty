@@ -12,6 +12,7 @@ import chatty.util.Pair;
 import chatty.util.StringUtil;
 import chatty.util.chatlog.ChatLog;
 import chatty.util.history.HistoryUtil;
+import chatty.util.api.eventsub.payloads.ModActionPayload;
 
 import javax.swing.*;
 import java.util.*;
@@ -324,6 +325,24 @@ public class RoutingManager {
         }
     }
 
+    /**
+     * @see chatty.gui.components.textpane.ChannelTextPane#setAutoModOutcome(ModActionPayload, boolean)
+     */
+    public void setAutoModOutcome(ModActionPayload data, boolean showActionBy) {
+        for (RoutingTarget target : targets.values()) {
+            target.setAutoModOutcome(data, showActionBy);
+        }
+    }
+
+    /**
+     * @see chatty.gui.components.textpane.ChannelTextPane#removeAutoModLinks(String)
+     */
+    public void removeAutoModLinks(String msgId) {
+        for (RoutingTarget target : targets.values()) {
+            target.removeAutoModLinks(msgId);
+        }
+    }
+    
     public void refreshStyles() {
         for (RoutingTarget target : targets.values()) {
             target.refreshStyles();

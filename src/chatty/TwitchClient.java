@@ -1020,6 +1020,24 @@ public class TwitchClient {
     }
 
     /**
+     * Approve a message held by AutoMod.
+     *
+     * @param msgId The id of the held message
+     */
+    public void approveAutoModMessage(String msgId) {
+        autoModCommandHelper.approve(null, msgId);
+    }
+
+    /**
+     * Deny a message held by AutoMod.
+     *
+     * @param msgId The id of the held message
+     */
+    public void denyAutoModMessage(String msgId) {
+        autoModCommandHelper.deny(null, msgId);
+    }
+
+    /**
      * Check if the message should be sent as a reply.
      * 
      * @param channel The channel to send the message to (not null)

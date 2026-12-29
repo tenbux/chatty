@@ -129,7 +129,7 @@ public class ChannelTextPane extends JTextPane implements LinkListener, CachedIm
         
         IS_BAN_MESSAGE, BAN_MESSAGE_COUNT, TIMESTAMP, USER, IS_USER_MESSAGE,
         URL_DELETED, DELETED_LINE, EMOTICON, IS_APPENDED_INFO, INFO_TEXT, BANS,
-        BAN_MESSAGE, MSG_ID, ID_AUTOMOD, AUTOMOD_ACTION, USERICON, IMAGE_ID, ANIMATED,
+        BAN_MESSAGE, MSG_ID, ID_AUTOMOD, AUTOMOD_ACTION, AUTOMOD_LINKS, USERICON, IMAGE_ID, ANIMATED,
         APPENDED_INFO_UPDATED, MENTION, USERICON_INFO, USERICON_SHARED_INFO, GENERAL_LINK,
         REPEAT_MESSAGE_COUNT, LOW_TRUST_INFO, IS_RESTRICTED, POWER_UP_INFO, CHATGIF,
         
@@ -588,7 +588,20 @@ public class ChannelTextPane extends JTextPane implements LinkListener, CachedIm
         printSpecials(message.user, startText, userStyle, message.highlightMatches);
         printSpecialsInfo(message.message, style,
                 Match.shiftMatchList(message.highlightMatches, -startText.length()), message.tags);
+        printAutoModLinks(message.msgId, style);
         finishLine();
+    }
+    
+    private void printAutoModLinks(String msgId, AttributeSet style) {
+        MutableAttributeSet linksStyle = new SimpleAttributeSet(style);
+        linksStyle.addAttribute(Attribute.AUTOMOD_LINKS, true);
+        MsgTags.Link approve = new MsgTags.Link(MsgTags.Link.Type.AUTOMOD_APPROVE, msgId, "Approve");
+        MsgTags.Link deny = new MsgTags.Link(MsgTags.Link.Type.AUTOMOD_DENY, msgId, "Deny");
+        print("  ", linksStyle);
+        print(approve.label(), styles.generalLink(linksStyle, approve));
+        // Wide gap, since a click on the wrong one can't be undone
+        print("    ", linksStyle);
+        print(deny.label(), styles.generalLink(linksStyle, deny));
     }
 
     /**
@@ -902,32 +915,14 @@ public class ChannelTextPane extends JTextPane implements LinkListener, CachedIm
                 }
             } else if (info.isAutoModAction()) {
                 /**
-                 * Approved/denied action, which is not quite the same as
+                 * Approved/denied/expired, which is not quite the same as
                  * appending the mod name (more similiar to a regular ban, where
                  * it changes some possibly older message and doesn't directly
                  * associate with a received action), but also originating from
                  * Modlog and should be output again if no match was found.
                  */
-                Element userElement = getUserElementFromLine(line, false);
-                if (userElement != null) {
-                    String msgId = ((ModActionPayload.AutoModMessageUpdate) info.data.action).getMsgId();
-                    if (userElement.getAttributes().containsAttribute(Attribute.ID_AUTOMOD, msgId)) {
-                        changeInfo(line, attr -> {
-                            String existing = (String) attr.getAttribute(Attribute.AUTOMOD_ACTION);
-                            String action = "approved";
-                            if (info.data.type == ModActionPayload.Type.AUTOMOD_DENIED) {
-                                action = "denied";
-                            }
-                            /**
-                             * Usually there should only be one mod approving/
-                             * denying a particular message, but just in case
-                             * allow for several to be added.
-                             */
-                            String infoText = StringUtil.append(existing, ", ", action + "/@" + info.data.created_by);
-                            attr.addAttribute(Attribute.AUTOMOD_ACTION, infoText);
-                        });
-                        return true;
-                    }
+                if (applyAutoModOutcome(line, info.data, true)) {
+                    return true;
                 }
             } else {
                 /**
@@ -952,6 +947,70 @@ public class ChannelTextPane extends JTextPane implements LinkListener, CachedIm
         }
         Debugging.println("modlog", "ModLog: Gave up");
         return false;
+    }
+    
+    /**
+     * Shows that a message held by AutoMod has been approved, denied or has
+     * expired, if this contains the message. The links to approve or deny it
+     * are removed.
+     *
+     * @param data An approved, denied or expired AutoMod message
+     * @param showActionBy Whether to add a note with who approved or denied the
+     * message (the note for an expired message is always added)
+     */
+    public void setAutoModOutcome(ModActionPayload data, boolean showActionBy) {
+        for (Element line : iterateLines()) {
+            if (applyAutoModOutcome(line, data, showActionBy)) {
+                return;
+            }
+        }
+    }
+    
+    /**
+     * Removes the links to approve or deny a message held by AutoMod, if this
+     * contains the message.
+     *
+     * @param msgId The id of the held message
+     */
+    public void removeAutoModLinks(String msgId) {
+        for (Element line : iterateLines()) {
+            if (isAutoModLine(line, msgId)) {
+                removeAutoModLinks(line);
+                return;
+            }
+        }
+    }
+    
+    private void removeAutoModLinks(Element line) {
+        try {
+            AutoModLinks.remove(doc, line);
+        } catch (BadLocationException ex) {
+            LOGGER.warning("Error removing AutoMod links: "+ex);
+        }
+    }
+    
+    private static boolean isAutoModLine(Element line, String msgId) {
+        Element userElement = getUserElementFromLine(line, false);
+        return userElement != null
+                && userElement.getAttributes().containsAttribute(Attribute.ID_AUTOMOD, msgId);
+    }
+    
+    /**
+     * @return true if this is the line of the held message, false otherwise
+     */
+    private boolean applyAutoModOutcome(Element line, ModActionPayload data, boolean showActionBy) {
+        String msgId = ((ModActionPayload.AutoModMessageUpdate) data.action).getMsgId();
+        if (!isAutoModLine(line, msgId)) {
+            return false;
+        }
+        removeAutoModLinks(line);
+        if (showActionBy || data.type == ModActionPayload.Type.AUTOMOD_EXPIRED) {
+            changeInfo(line, attr -> {
+                String existing = (String) attr.getAttribute(Attribute.AUTOMOD_ACTION);
+                attr.addAttribute(Attribute.AUTOMOD_ACTION, AutoModLinks.addOutcome(existing, data));
+            });
+        }
+        return true;
     }
     
     private void addBy(MutableAttributeSet attributes, String byName) {
