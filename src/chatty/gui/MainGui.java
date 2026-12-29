@@ -60,6 +60,8 @@ import chatty.util.irc.MsgTags;
 import chatty.util.settings.*;
 import chatty.util.seventv.WebPUtil;
 import chatty.util.tts.TextToSpeech;
+import chatty.util.chatlog.ChannelLogReader;
+import chatty.util.chatlog.ChannelLogSetup;
 import org.json.simple.JSONValue;
 
 import javax.swing.*;
@@ -69,6 +71,7 @@ import javax.swing.event.MenuEvent;
 import javax.swing.event.MenuListener;
 import java.awt.*;
 import java.awt.event.*;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.List;
 import java.util.function.Consumer;
@@ -5645,6 +5648,22 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
     
     public Settings getSettings() {
         return client.settings;
+    }
+    
+    /**
+     * Creates a reader for the chat log of a channel.
+     *
+     * @param channelName the channel as used in the log file names
+     * @param zone zone the log was written in
+     * @return the reader, or null if the chat messages can't be read from the
+     * log with the current settings
+     */
+    public ChannelLogReader createChannelLogReader(String channelName, ZoneId zone) {
+        boolean isLogged = client.chatLog.isChanEnabled(channelName);
+        if (ChannelLogSetup.findUnsupportedReason(client.settings, isLogged) != null) {
+            return null;
+        }
+        return ChannelLogSetup.createReader(client.settings, client.chatLog.getPath(), channelName, zone);
     }
 
     @Override

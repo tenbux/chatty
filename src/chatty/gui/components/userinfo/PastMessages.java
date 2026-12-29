@@ -6,6 +6,7 @@ import chatty.util.MiscUtil;
 import chatty.util.RepeatMsgHelper;
 import chatty.util.StringUtil;
 import chatty.util.Timestamp;
+import chatty.util.chatlog.UserLogHistory;
 import chatty.util.colors.ColorCorrectionNew;
 import chatty.util.settings.Settings;
 
@@ -52,11 +53,19 @@ public class PastMessages extends JTextArea {
         highlightPainter = new DefaultHighlighter.DefaultHighlightPainter(ColorCorrectionNew.offset(getBackground(), 0.8f));
     }
     
-    public void update(User user, String currentMessageId) {
+    /**
+     * Shows the messages of the user.
+     * 
+     * @param user The user, or null to show nothing
+     * @param currentMessageId The id of the message to mark, can be null
+     * @param logged Messages from the chat log, to show the ones from before
+     * the messages the user has
+     */
+    public void update(User user, String currentMessageId, List<User.TextMessage> logged) {
         setText(null);
         if (user != null) {
             highlights.clear();
-            setText(makeLines(user, currentMessageId));
+            setText(makeLines(user, currentMessageId, logged));
 
             for (Map.Entry<Integer, Integer> entry : highlights.entrySet()) {
                 try {
@@ -82,7 +91,7 @@ public class PastMessages extends JTextArea {
         }
     }
 
-    private String makeLines(User user, String currentMessageId) {
+    private String makeLines(User user, String currentMessageId, List<User.TextMessage> logged) {
         // Looked up once per rebuild rather than on every highlight segment
         // (there can be several per message across a whole scrollback).
         int highlightMask = (int) settings.getLong("userMessagesHighlight");
@@ -98,7 +107,7 @@ public class PastMessages extends JTextArea {
         String currentMsgText = user.getMessageText(currentMessageId);
         String lowTrustInfo = null;
         int messageCountSinceLowTrustInfo = 0;
-        List<User.Message> messages = user.getMessages();
+        List<User.Message> messages = UserLogHistory.merge(logged, user.getMessages(), user.getMaxNumberOfLines());
         int currentDay = 0;
         for (User.Message m : messages) {
             messageCountSinceLowTrustInfo++;

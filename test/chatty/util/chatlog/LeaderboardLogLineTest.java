@@ -26,7 +26,7 @@ public class LeaderboardLogLineTest {
     @Test
     public void test_parse_plainMessage_returnsChatLine() {
         LeaderboardLogLine parsed = LeaderboardLogLine.parse("[2026-10-31 20:00:05] <@Viewer_One> hi", ZONE);
-        assertEquals(new LeaderboardLogLine.ChatLine(ms("2026-10-31 20:00:05"), "viewer_one", "Viewer_One", false), parsed);
+        assertEquals(new LeaderboardLogLine.ChatLine(ms("2026-10-31 20:00:05"), "viewer_one", "Viewer_One", false, "hi", false), parsed);
     }
 
     @Test
@@ -35,6 +35,8 @@ public class LeaderboardLogLineTest {
         assertEquals("viewer_one", chat.key());
         assertEquals("Viewer_One", chat.name());
         assertFalse(chat.isBot());
+        assertEquals("waves", chat.message());
+        assertTrue(chat.isAction());
     }
 
     @Test

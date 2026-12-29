@@ -8,6 +8,7 @@ import chatty.gui.MainGui;
 import chatty.util.MiscUtil;
 import chatty.util.api.StreamInfo;
 import chatty.util.chatlog.ChannelLogReader;
+import chatty.util.chatlog.ChannelLogSetup;
 import chatty.util.chatlog.ChatterTally;
 import chatty.util.chatlog.LeaderboardPost;
 import chatty.util.chatlog.PastStreamFinder;
@@ -27,7 +28,6 @@ import javax.swing.table.AbstractTableModel;
 import java.awt.*;
 import java.io.IOException;
 import java.nio.channels.ClosedByInterruptException;
-import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -67,8 +67,6 @@ public class StreamLeaderboardDialog extends JDialog {
     private static final String READ_ERROR = "Could not read the log files";
 
     private static final String UNEXPECTED_ERROR = "Leaderboard error, see the debug log";
-
-    private static final Set<String> SUPPORTED_TIMESTAMPS = Set.of("[yyyy-MM-dd HH:mm:ss]", "[yyyy-MM-dd HH:mm:ssXXX]");
 
     private static final String NOT_A_CHANNEL = "Open a channel tab to see its leaderboard";
 
@@ -288,14 +286,7 @@ public class StreamLeaderboardDialog extends JDialog {
 
     /** Returns null when chat logging has no directory. */
     private ChannelLogReader createReader(String channelName) {
-        Path dir = client.chatLog.getPath();
-        if (dir == null) {
-            return null;
-        }
-        if (settings.getBoolean("logSubdirectories")) {
-            dir = dir.resolve(channelName);
-        }
-        return new ChannelLogReader(dir, channelName, settings.getString("logSplit"), zone);
+        return ChannelLogSetup.createReader(settings, client.chatLog.getPath(), channelName, zone);
     }
 
     /** Poll-thread state of one polling session. */
@@ -336,16 +327,8 @@ public class StreamLeaderboardDialog extends JDialog {
     }
 
     private String findUnsupportedReason(String channelName, boolean hasLogDir) {
-        if (!hasLogDir || !settings.getBoolean("logMessage") || !client.chatLog.isChanEnabled(channelName)) {
-            return "Logging is off for this channel";
-        }
-        boolean isDefaultTemplate = settings.getString("logMessageTemplate")
-                .equals(settings.getStringDefault("logMessageTemplate"));
-        boolean isSupportedTimestamp = SUPPORTED_TIMESTAMPS.contains(settings.getString("logTimestamp"));
-        if (!isDefaultTemplate || !isSupportedTimestamp) {
-            return "Log format not supported (custom timestamp or message template)";
-        }
-        return null;
+        return ChannelLogSetup.findUnsupportedReason(settings,
+                hasLogDir && client.chatLog.isChanEnabled(channelName));
     }
 
     private TwitchStreamState readTwitchState(String channelName) {

@@ -11,11 +11,11 @@ import org.junit.Test;
 public class ChatterTallyTest {
 
     private static ChatLine chat(long timeMs, String name) {
-        return new ChatLine(timeMs, name.toLowerCase(), name, false);
+        return new ChatLine(timeMs, name.toLowerCase(), name, false, "hi", false);
     }
 
     private static ChatLine bot(long timeMs, String name) {
-        return new ChatLine(timeMs, name.toLowerCase(), name, true);
+        return new ChatLine(timeMs, name.toLowerCase(), name, true, "hi", false);
     }
 
     @Test

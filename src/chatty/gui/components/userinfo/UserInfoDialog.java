@@ -69,6 +69,7 @@ public class UserInfoDialog extends JDialog {
     private float fontSize;
     
     private final UserInfoRequester requester;
+    private final LoggedMessages loggedMessages;
     
     private final Settings settings;
     
@@ -79,6 +80,7 @@ public class UserInfoDialog extends JDialog {
         super(parent);
         setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         this.requester = requester;
+        this.loggedMessages = new LoggedMessages(requester, this::updateMessages);
         this.settings = settings;
         GuiUtil.installEscapeCloseOperation(this);
         banReasons = new BanReasons(this, settings);
@@ -372,7 +374,8 @@ public class UserInfoDialog extends JDialog {
     }
     
     private void updateMessages() {
-        pastMessages.update(currentUser, currentMsgId != null ? currentMsgId : currentAutoModMsgId);
+        pastMessages.update(currentUser, currentMsgId != null ? currentMsgId : currentAutoModMsgId,
+                loggedMessages.get());
     }
     
     public void setTimestampFormat(Timestamp timestampFormat) {
@@ -435,6 +438,9 @@ public class UserInfoDialog extends JDialog {
         
         updateStuff(user);
         
+        if (opened) {
+            loggedMessages.load(user);
+        }
         updateMessages();
         infoPanel.update(user);
         singleMessage.setEnabled(currentMsgId != null);

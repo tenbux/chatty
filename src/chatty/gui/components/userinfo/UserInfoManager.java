@@ -1,6 +1,7 @@
 
 package chatty.gui.components.userinfo;
 
+import chatty.Helper;
 import chatty.User;
 import chatty.gui.GuiUtil;
 import chatty.gui.MainGui;
@@ -11,21 +12,39 @@ import chatty.util.api.Follower;
 import chatty.util.api.FollowerInfo;
 import chatty.util.api.TwitchApi;
 import chatty.util.api.UserInfo;
+import chatty.util.chatlog.ChannelLogReader;
+import chatty.util.chatlog.UserLogHistory;
 import chatty.util.settings.Settings;
 
+import javax.swing.SwingUtilities;
 import java.awt.*;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.event.WindowListener;
+import java.io.IOException;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /**
  *
  * @author tduva
  */
 public class UserInfoManager {
+    
+    private static final Logger LOGGER = Logger.getLogger(UserInfoManager.class.getName());
+    
+    /** How far back messages are read from the chat log. */
+    private static final long LOG_HISTORY_TIME = TimeUnit.DAYS.toMillis(7);
+    
+    private final ExecutorService logExecutor = Executors.newSingleThreadExecutor(
+            Thread.ofPlatform().daemon().name("UserLogHistory").factory());
     
     private final List<UserInfoDialog> dialogs = new ArrayList<>();
     private final WindowListener closeListener;
@@ -78,7 +97,43 @@ public class UserInfoManager {
                 api.getChatterLiveStatus(userId, refresh, result);
             }
 
+            @Override
+            public void getLoggedMessages(User user, Consumer<List<User.TextMessage>> result) {
+                readLoggedMessages(user, result);
+            }
+
         };
+    }
+    
+    /**
+     * Settings are read here in the EDT, only the files are read in the
+     * background.
+     */
+    private void readLoggedMessages(User user, Consumer<List<User.TextMessage>> result) {
+        String channelName = user.getRoom().getFilename();
+        ZoneId zone = ZoneId.systemDefault();
+        ChannelLogReader reader = main.createChannelLogReader(channelName, zone);
+        if (reader == null) {
+            result.accept(List.of());
+            return;
+        }
+        int maxMessages = user.getMaxNumberOfLines();
+        int filterMode = (int) settings.getLong("filterCombiningCharacters");
+        long now = System.currentTimeMillis();
+        logExecutor.execute(() -> {
+            List<User.TextMessage> messages = new ArrayList<>();
+            try {
+                for (User.TextMessage m : UserLogHistory.read(reader, user.getName(),
+                        now - LOG_HISTORY_TIME, now, zone, maxMessages)) {
+                    // Messages in the current session are filtered, but not in the log
+                    String text = Helper.filterCombiningCharacters(m.text, "****", filterMode);
+                    messages.add(new User.TextMessage(m.getTime(), text, m.action, null, null));
+                }
+            } catch (IOException | RuntimeException ex) {
+                LOGGER.log(Level.WARNING, "User info: could not read messages from the log of " + channelName, ex);
+            }
+            SwingUtilities.invokeLater(() -> result.accept(messages));
+        });
     }
     
     public Window getDummyWindow() {

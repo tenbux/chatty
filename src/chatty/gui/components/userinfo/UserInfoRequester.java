@@ -1,8 +1,10 @@
 
 package chatty.gui.components.userinfo;
 
+import chatty.User;
 import chatty.util.api.Follower;
 import chatty.util.api.UserInfo;
+import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -22,4 +24,12 @@ public interface UserInfoRequester {
      * possibly on another thread
      */
     void getLiveStatus(String userId, boolean refresh, Consumer<Boolean> result);
+
+    /**
+     * Reads recent messages of the user from the chat log of their channel.
+     *
+     * @param result Receives the messages from oldest to newest on the EDT,
+     * empty if nothing was found or the log can't be used
+     */
+    void getLoggedMessages(User user, Consumer<List<User.TextMessage>> result);
 }

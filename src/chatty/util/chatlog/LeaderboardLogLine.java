@@ -23,8 +23,11 @@ public sealed interface LeaderboardLogLine permits LeaderboardLogLine.ChatLine, 
      * @param key lowercase grouping key (the login for localized display names)
      * @param name display name without user status sigils
      * @param isBot whether the chatter is a known bot
+     * @param message message text
+     * @param isAction whether it is a /me action
      */
-    record ChatLine(long timeMs, String key, String name, boolean isBot) implements LeaderboardLogLine {
+    record ChatLine(long timeMs, String key, String name, boolean isBot,
+            String message, boolean isAction) implements LeaderboardLogLine {
     }
 
     /**
@@ -67,7 +70,7 @@ public sealed interface LeaderboardLogLine permits LeaderboardLogLine.ChatLine, 
 
         private static final String TIME = "(?<time>\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2})(?<offset>Z|[+-]\\d{2}:\\d{2})?";
         // DOTALL because a message can contain Unicode line separators, which "." would not match.
-        private static final Pattern CHAT = Pattern.compile("^\\[" + TIME + "\\] <(?<user>[^>]+)>\\*? (.*)$", Pattern.DOTALL);
+        private static final Pattern CHAT = Pattern.compile("^\\[" + TIME + "\\] <(?<user>[^>]+)>(?<action>\\*)? (?<message>.*)$", Pattern.DOTALL);
         private static final Pattern MARKER = Pattern.compile("^\\[" + TIME + "\\] \\*\\* .+ is now (?<state>LIVE|OFFLINE) \\*\\*$");
         // Localized display names are logged as "DisplayName (login)".
         private static final Pattern LOCALIZED_NAME = Pattern.compile(".* \\(([^()\\s]+)\\)$");
@@ -112,7 +115,8 @@ public sealed interface LeaderboardLogLine permits LeaderboardLogLine.ChatLine, 
             }
             Matcher localized = LOCALIZED_NAME.matcher(name);
             String key = (localized.matches() ? localized.group(1) : name).toLowerCase(Locale.ROOT);
-            return new ChatLine(timeMs, key, name, hasBotSigil || KNOWN_BOTS.contains(key));
+            return new ChatLine(timeMs, key, name, hasBotSigil || KNOWN_BOTS.contains(key),
+                    chat.group("message"), chat.group("action") != null);
         }
     }
 }
