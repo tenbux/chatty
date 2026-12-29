@@ -4342,8 +4342,14 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
                     // TODO: Output that output of reason or by isn't affected by ignore etc.
                     ModLogInfo infoMessage = new ModLogInfo(chan, data, showActionby, ownAction);
                     infoMessage.setHidden(!showMessage);
-                    boolean notIgnored = printInfo(chan, infoMessage);
-                    chan.addActivity(ActivityEntries.fromModAction(data, ownAction), !notIgnored);
+                    boolean ignored = !printInfo(chan, infoMessage);
+                    if (data.action instanceof AutoModMessageUpdate update) {
+                        // The outcome of an ignored hold shouldn't list it
+                        User user = client.getUser(channel, update.getUsername());
+                        ignored |= isInfoIgnored(chan, null,
+                                new AutoModMessage(user, update.getMessage(), update.getMsgId()));
+                    }
+                    chan.addActivity(ActivityEntries.fromModAction(data, ownAction), ignored);
                 }
             }
         });

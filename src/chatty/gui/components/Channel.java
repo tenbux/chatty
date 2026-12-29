@@ -10,6 +10,7 @@ import chatty.gui.components.activity.ActivityEntry;
 import chatty.gui.components.activity.ActivityIcon;
 import chatty.gui.components.activity.ActivityLog;
 import chatty.gui.components.activity.ActivityPanel;
+import chatty.gui.components.activity.ScrollPositionKeeper;
 import chatty.gui.components.menus.ContextMenuListener;
 import chatty.gui.components.menus.TextSelectionMenu;
 import chatty.gui.components.textpane.ChannelTextPane;
@@ -106,7 +107,9 @@ public final class Channel extends JPanel {
         setTextPreferredSizeTemporarily();
         
         west = new JScrollPane(text);
+        ScrollPositionKeeper scrollPositionKeeper = new ScrollPositionKeeper(west, this::getActivityPanelHeight, insertTop);
         text.setScrollPane(west);
+        scrollPositionKeeper.addRestoreListener();
         //System.out.println(west.getVerticalScrollBarPolicy());
         //System.out.println(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         west.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_ALWAYS);
@@ -258,6 +261,10 @@ public final class Channel extends JPanel {
         activityPanel.setPanelHeight(height);
         activityPanel.setHiddenKinds(hidden);
         updateActivityButton();
+    }
+
+    private int getActivityPanelHeight() {
+        return activityPanel.isVisible() ? activityPanel.getHeight() : 0;
     }
 
     private void toggleActivity() {
