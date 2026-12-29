@@ -3276,7 +3276,7 @@ public class TwitchClient {
                 List<OutageMessage> fromHistoryService = new ArrayList<>();
                 for (HistoryMessage currentMsg : history) {
                     User user = c.getUser(channelName, currentMsg.userName);
-                    UserTagsUtil.updateUserFromTags(user, currentMsg.tags);
+                    UserTagsUtil.updateUserFromHistory(user, currentMsg.tags);
                     g.printMessage(user, currentMsg.message, currentMsg.action, currentMsg.tags);
 
                     if (hasValidGap) {
@@ -3390,7 +3390,7 @@ public class TwitchClient {
 
         for (OutageMessage m : deduped) {
             User user = c.getUser(channelName, m.userName);
-            UserTagsUtil.updateUserFromTags(user, m.tags);
+            UserTagsUtil.updateUserFromHistory(user, m.tags);
             MsgTags historicTags = MsgTags.merge(m.tags,
                     MsgTags.create("historic-timestamp", String.valueOf(m.timestampMs)));
 

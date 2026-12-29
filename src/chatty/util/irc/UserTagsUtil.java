@@ -65,6 +65,28 @@ public class UserTagsUtil {
         return changed;
     }
     
+    /**
+     * Update the user from the tags of a message that was not received live. The
+     * moderator status of the local user is left unchanged.
+     *
+     * @param user The user to update
+     * @param tags The tags of the message
+     */
+    public static void updateUserFromHistory(User user, MsgTags tags) {
+        if (!user.isLocalUser()) {
+            updateUserFromTags(user, tags);
+            return;
+        }
+        // Moderation events are requested when live tags change the moderator
+        // status, so if history already set it they would never be requested.
+        // Locked so that live tags can't change it before it's restored.
+        synchronized (user) {
+            boolean isModerator = user.isModerator();
+            updateUserFromTags(user, tags);
+            user.setModerator(isModerator);
+        }
+    }
+    
     public static void updateUserBadgeInfo(User user, MsgTags tags, boolean source) {
         IrcBadges badgeInfo = IrcBadges.parse(tags.get(source ? "source-badge-info" : "badge-info"));
         String subMonths = badgeInfo.get("subscriber");
