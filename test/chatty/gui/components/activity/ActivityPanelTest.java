@@ -379,6 +379,27 @@ public class ActivityPanelTest {
     }
 
     @Test
+    public void test_clickName_rowsMoveBeforeRelease_opensPressedName() throws Exception {
+        showWindow(true);
+        onEdt(() -> {
+            log.add(nameEntry(5, "UserB"), false, true);
+            panel.rebuild();
+            Rectangle2D pressed = position(getText().indexOf("UserB") + 2);
+            int x = (int) pressed.getX() + 1;
+            int y = (int) pressed.getCenterY();
+
+            mouseAt(MouseEvent.MOUSE_PRESSED, x, y, 1, 0);
+            log.add(nameEntry(1, "UserA"), false, true);
+            panel.entriesChanged();
+            mouseAt(MouseEvent.MOUSE_RELEASED, x, y, 1, 0);
+            assertTrue(getText().split("\n")[0].contains("UserA"));
+            mouseAt(MouseEvent.MOUSE_CLICKED, x, y, 1, 0);
+
+            assertEquals(List.of("userb"), clickedNames);
+        });
+    }
+
+    @Test
     public void test_newEntry_whileAtBottom_scrollsToBottom() throws Exception {
         showWindow(true);
         addMany(100);
@@ -469,6 +490,11 @@ public class ActivityPanelTest {
         return new ActivityEntry(time, Kind.NOTICE, List.of(new Part(text, null)), null, false, false);
     }
 
+    private static ActivityEntry nameEntry(long time, String name) {
+        return new ActivityEntry(time, Kind.REDEEM, List.of(new Part(name, name.toLowerCase()),
+                new Part(" redeemed something", null)), null, false, false);
+    }
+
     private void add(long time, String text) {
         log.add(entry(time, text), false, panel.isShowing());
         panel.entriesChanged();
@@ -540,8 +566,9 @@ public class ActivityPanelTest {
     }
 
     private void clickAt(int x, int y) {
-        textPane().dispatchEvent(new MouseEvent(textPane(), MouseEvent.MOUSE_CLICKED,
-                System.currentTimeMillis(), 0, x, y, 1, false, MouseEvent.BUTTON1));
+        mouseAt(MouseEvent.MOUSE_PRESSED, x, y, 1, 0);
+        mouseAt(MouseEvent.MOUSE_RELEASED, x, y, 1, 0);
+        mouseAt(MouseEvent.MOUSE_CLICKED, x, y, 1, 0);
     }
 
     private void addWithTargets(int count) {

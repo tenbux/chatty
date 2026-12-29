@@ -1242,6 +1242,8 @@ public class ChannelTextPane extends JTextPane implements LinkListener, CachedIm
                 printTimestamp(styles.banMessage(user, message));
                 print(user.getCustomNick(), styles.user(user, styles.info()));
                 print(" "+message, styles.info());
+                // Without a timestamp there is no text that has the ban style
+                setParagraphAttribute(getCurrentParagraphOffset(), Attribute.IS_BAN_MESSAGE, user);
                 finishLine();
             }
         }

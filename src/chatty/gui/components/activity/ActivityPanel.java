@@ -161,9 +161,11 @@ public class ActivityPanel extends JPanel {
         MouseAdapter textMouseListener = new MouseAdapter() {
 
             /**
-             * The rows can move between the two clicks of a double click.
+             * What was pressed first, since the rows can move until the click or
+             * between the two clicks of a double click.
              */
             private ActivityEntry firstPressed;
+            private String firstPressedName;
 
             @Override
             public void mousePressed(MouseEvent e) {
@@ -171,6 +173,7 @@ public class ActivityPanel extends JPanel {
                     isMouseDown = true;
                     if (e.getClickCount() == 1) {
                         firstPressed = getEntry(e.getPoint());
+                        firstPressedName = getUsername(e.getPoint());
                     }
                 }
                 openMenu(e);
@@ -192,9 +195,8 @@ public class ActivityPanel extends JPanel {
                 if (!isSelectButton(e)) {
                     return;
                 }
-                String username = getUsername(e.getPoint());
-                if (username != null) {
-                    listener.nameClicked(username);
+                if (firstPressedName != null) {
+                    listener.nameClicked(firstPressedName);
                 } else if (e.getClickCount() == 2 && firstPressed != null) {
                     // The double click also selected a word
                     clearSelection();
