@@ -3083,6 +3083,14 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
     }
     
     /**
+     * Opens the user info dialog for a user that may not have been seen in the
+     * channel yet.
+     */
+    public void openUserInfoDialog(String channel, String username) {
+        openUserInfoDialog(client.getUser(channel, username), null, null);
+    }
+
+    /**
      * Only call out of the EDT.
      * 
      * @param user
@@ -5416,6 +5424,7 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
                     case "ontop" -> setAlwaysOnTop((Boolean) value);
                     case "highlightUsername" -> updateHighlightSetUsernameHighlighted((Boolean) value);
                     case "highlightNextMessages" -> updateHighlightNextMessages();
+                    case "activityFeed" -> channels.updateActivitySettings();
                     case "highlightMatchesAllEntries" -> updateHighlightIncludeAllMatches();
                     case "popoutSaveAttributes", "popoutCloseLastChannel" -> updatePopoutSettings();
                     case "livestreamer" -> ContextMenuHelper.enableLivestreamer = (Boolean) value;
@@ -5488,6 +5497,7 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
                     case "matchingPresets" -> updateMatchingPresets();
                     case "filter" -> updateFilter();
                     case "routing" -> updateRouting();
+                    case "activityFeedHidden" -> channels.updateActivitySettings();
                     case "hotkeys" -> hotkeyManager.loadFromSettings(client.settings);
                     case "localEmotes" -> {
                         emoticons.setLocalEmotes(localEmotes.getData());
@@ -5501,6 +5511,7 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
                     case "streamChatMessageTimeout" -> streamChat.setMessageTimeout(((Long) value).intValue());
                     case "emoteScaleDialog" -> emotesDialog.setEmoteScale(((Long) value).intValue());
                     case "smilies" -> updateSmilies();
+                    case "activityFeedHeight" -> channels.updateActivitySettings();
                 }
             }
             if (setting.equals("liveStreamsSorting")

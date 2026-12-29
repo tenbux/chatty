@@ -6,6 +6,10 @@ import chatty.Room;
 import chatty.User;
 import chatty.gui.Channels.DockChannelContainer;
 import chatty.gui.*;
+import chatty.gui.components.activity.ActivityEntry;
+import chatty.gui.components.activity.ActivityIcon;
+import chatty.gui.components.activity.ActivityLog;
+import chatty.gui.components.activity.ActivityPanel;
 import chatty.gui.components.menus.ContextMenuListener;
 import chatty.gui.components.menus.TextSelectionMenu;
 import chatty.gui.components.textpane.ChannelTextPane;
@@ -29,6 +33,10 @@ import java.awt.event.FocusEvent;
 import java.awt.event.MouseWheelEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * A single channel window, combining styled text pane, userlist and input box.
@@ -75,6 +83,12 @@ public final class Channel extends JPanel {
     private JDialog pinPopup;
     private boolean canReadPinnedMessage;
     private PinnedMessage shownPinnedMessage;
+
+    private final ActivityLog activityLog = new ActivityLog();
+    private final ActivityPanel activityPanel;
+    private final JButton activityButton;
+    private boolean isActivityEnabled;
+    private Set<ActivityEntry.Kind> hiddenActivity = EnumSet.noneOf(ActivityEntry.Kind.class);
 
     public Channel(final Room room, Type type, MainGui main, StyleManager styleManager,
             ContextMenuListener contextMenuListener, boolean insertTop) {
@@ -150,19 +164,123 @@ public final class Channel extends JPanel {
         pinButton.setVisible(false);
         pinButton.addActionListener(e -> togglePinPopup());
 
-        // BorderLayout so both buttons fill the input's height
+        activityButton = new JButton();
+        activityButton.setToolTipText("Activity");
+        activityButton.setVisible(false);
+        activityButton.setFocusable(false);
+        activityButton.addActionListener(e -> toggleActivity());
+
+        // BorderLayout so all buttons fill the input's height
         JPanel inputButtons = new JPanel(new BorderLayout());
         inputButtons.add(pinButton, BorderLayout.WEST);
-        inputButtons.add(modPanelButton, BorderLayout.EAST);
+        JPanel rightButtons = new JPanel(new BorderLayout());
+        rightButtons.add(activityButton, BorderLayout.WEST);
+        rightButtons.add(modPanelButton, BorderLayout.EAST);
+        inputButtons.add(rightButtons, BorderLayout.EAST);
         cooldownLabel.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 4));
         cooldownLabel.setToolTipText("Time until you can chat again");
         cooldownLabel.setVisible(false);
         inputButtons.add(cooldownLabel, BorderLayout.CENTER);
         inputPanel.add(inputButtons, BorderLayout.EAST);
 
+        activityPanel = new ActivityPanel(activityLog, new ActivityListener(), () -> getHeight() / 2);
+        activityPanel.setVisible(false);
+
+        JPanel bottomPanel = new JPanel(new BorderLayout()) {
+
+            /**
+             * Not cached, because the maximum height of the activity panel
+             * depends on the height of the channel.
+             */
+            @Override
+            public Dimension getPreferredSize() {
+                return getLayout().preferredLayoutSize(this);
+            }
+
+        };
+        bottomPanel.add(activityPanel, BorderLayout.CENTER);
+        bottomPanel.add(inputPanel, BorderLayout.SOUTH);
+
         // Add components
         add(mainPane, BorderLayout.CENTER);
-        add(inputPanel, BorderLayout.SOUTH);
+        add(bottomPanel, BorderLayout.SOUTH);
+    }
+
+    private class ActivityListener implements ActivityPanel.Listener {
+
+        @Override
+        public void nameClicked(String username) {
+            main.openUserInfoDialog(room.getChannel(), username);
+        }
+
+        @Override
+        public void hiddenKindsChanged(Set<ActivityEntry.Kind> hidden) {
+            List<String> names = new ArrayList<>();
+            hidden.forEach(kind -> names.add(kind.name()));
+            main.getSettings().putList("activityFeedHidden", names);
+            main.getSettings().setSettingChanged("activityFeedHidden");
+        }
+
+        @Override
+        public void heightChanged(int height) {
+            main.getSettings().setLong("activityFeedHeight", height);
+        }
+
+        @Override
+        public void closed() {
+            setActivityOpen(false);
+        }
+
+    }
+
+    /**
+     * Add an entry to the activity list (EDT only).
+     *
+     * @param entry The entry, nothing is added if null
+     * @param isIgnored Whether the event is on the ignore list
+     */
+    public void addActivity(ActivityEntry entry, boolean isIgnored) {
+        if (entry != null && activityLog.add(entry, isIgnored, activityPanel.isVisible())) {
+            activityPanel.entriesChanged();
+            updateActivityButton();
+        }
+    }
+
+    /**
+     * @param isEnabled Whether to show the activity button, an open panel is
+     * closed if not
+     * @param height The height of the activity panel in pixels
+     * @param hidden The kinds of entries not to show
+     */
+    public void setActivitySettings(boolean isEnabled, int height, Set<ActivityEntry.Kind> hidden) {
+        isActivityEnabled = isEnabled;
+        hiddenActivity = hidden;
+        activityPanel.setPanelHeight(height);
+        activityPanel.setHiddenKinds(hidden);
+        updateActivityButton();
+    }
+
+    private void toggleActivity() {
+        setActivityOpen(!activityPanel.isVisible());
+    }
+
+    private void setActivityOpen(boolean isOpen) {
+        activityLog.markRead();
+        activityPanel.setVisible(isOpen);
+        updateActivityButton();
+        revalidate();
+    }
+
+    private void updateActivityButton() {
+        boolean isAvailable = isActivityEnabled && type == Type.CHANNEL;
+        activityButton.setVisible(isAvailable);
+        if (!isAvailable) {
+            activityPanel.setVisible(false);
+            return;
+        }
+        int height = input.getFontMetrics(input.getFont()).getHeight();
+        activityButton.setIcon(new ActivityIcon(height, getButtonIconColor(activityButton),
+                activityLog.hasUnread(hiddenActivity)));
     }
     
     /**
@@ -450,7 +568,13 @@ public final class Channel extends JPanel {
     
     public boolean setRoom(Room room) {
         if (room != null && this.room != room) {
+            boolean isDifferentChannel = !room.getChannel().equals(getChannel());
             this.room = room;
+            if (isDifferentChannel) {
+                activityLog.clear();
+                activityPanel.entriesChanged();
+            }
+            updateActivityButton();
             refreshBufferSize();
             setName(room.getDisplayName());
             updateContentData();
@@ -469,10 +593,12 @@ public final class Channel extends JPanel {
         input.cleanUp();
         // A running Timer would keep the closed channel in memory
         cooldownTimer.stop();
+        activityPanel.cleanUp();
     }
     
     public void setType(Type type) {
         this.type = type;
+        updateActivityButton();
     }
     
     public Type getType() {
@@ -615,6 +741,9 @@ public final class Channel extends JPanel {
         users.setFont(styleManager.getFont("userlist"));
         users.setBackground(styleManager.getColor("background"));
         users.setForeground(styleManager.getColor("foreground"));
+        activityPanel.setStyles(styleManager.getFont("userlist"),
+                styleManager.getColor("foreground"), styleManager.getColor("background"));
+        updateActivityButton();
         refreshBufferSize();
     }
     

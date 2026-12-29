@@ -119,6 +119,9 @@ public class MessageSettings extends SettingsPanel {
         otherSettingsPanel.add(d.addSimpleBooleanSetting(
                 "pointsFeed"),
                 SettingsDialog.makeGbc(0, 6, 4, 1, GridBagConstraints.WEST));
+        otherSettingsPanel.add(d.addSimpleBooleanSetting(
+                "activityFeed"),
+                SettingsDialog.makeGbc(0, 7, 4, 1, GridBagConstraints.WEST));
     }
     
     public static JPanel createTimestampPanel(SettingsDialog d, String setting) {

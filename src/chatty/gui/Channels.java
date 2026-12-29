@@ -5,6 +5,7 @@ import chatty.Helper;
 import chatty.Helper.IntegerPair;
 import chatty.Room;
 import chatty.gui.components.Channel;
+import chatty.gui.components.activity.ActivityEntry;
 import chatty.gui.components.menus.ContextMenuListener;
 import chatty.gui.components.menus.TabContextMenu;
 import chatty.gui.components.settings.TabSettings;
@@ -923,6 +924,7 @@ public class Channels {
         channel.getDockContent().setLive(liveStreams.contains(room.getStream()));
         channel.getDockContent().setId(room.getChannel());
         updateSettings(channel);
+        updateActivitySettings(channel);
         if (type == Channel.Type.SPECIAL || type == Channel.Type.WHISPER) {
             channel.setUserlistEnabled(false);
         }
@@ -1508,6 +1510,29 @@ public class Channels {
         for (Channel channel : getChannels()) {
             channel.refreshStyles();
         }
+    }
+
+    /**
+     * Applies the settings for the activity list to all open channels.
+     */
+    public void updateActivitySettings() {
+        for (Channel channel : channels.values()) {
+            updateActivitySettings(channel);
+        }
+        if (defaultChannel != null) {
+            updateActivitySettings(defaultChannel);
+        }
+    }
+
+    private void updateActivitySettings(Channel channel) {
+        Set<ActivityEntry.Kind> hidden = EnumSet.noneOf(ActivityEntry.Kind.class);
+        for (ActivityEntry.Kind kind : ActivityEntry.Kind.values()) {
+            if (gui.getSettings().listContains("activityFeedHidden", kind.name())) {
+                hidden.add(kind);
+            }
+        }
+        channel.setActivitySettings(gui.getSettings().getBoolean("activityFeed"),
+                (int) gui.getSettings().getLong("activityFeedHeight"), hidden);
     }
 
     public void updateUserlistSettings() {
