@@ -4,13 +4,17 @@ package chatty.util.jws;
 import org.junit.After;
 import org.junit.Test;
 
+import java.io.IOException;
 import java.lang.reflect.Field;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.net.URI;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
@@ -88,6 +92,44 @@ public class JWSClientTest {
                         + "processed (reader thread must not have died)",
                 secondMessageProcessed.await(5, TimeUnit.SECONDS));
         assertEquals(List.of("bad", "good"), received);
+    }
+
+    @Test
+    public void test_reconnectTimer_afterDisconnect_doesNotReconnect() throws Exception {
+        AtomicInteger connectionAttempts = new AtomicInteger();
+        CountDownLatch connectionLost = new CountDownLatch(1);
+        try (ServerSocket server = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
+            Thread acceptor = new Thread(() -> {
+                while (!server.isClosed()) {
+                    try {
+                        server.accept().close();
+                        connectionAttempts.incrementAndGet();
+                    }
+                    catch (IOException ex) {
+                        // Expected when the server is closed at the end of the test
+                        return;
+                    }
+                }
+            });
+            acceptor.setDaemon(true);
+            acceptor.start();
+
+            URI uri = URI.create("ws://" + server.getInetAddress().getHostAddress() + ":" + server.getLocalPort());
+            client = new JWSClient(uri) {
+                @Override
+                public void handleDisconnect(int code) {
+                    connectionLost.countDown();
+                }
+            };
+            client.init();
+            assertTrue(connectionLost.await(5, TimeUnit.SECONDS));
+            // The first reconnect is scheduled after 2 seconds
+            Thread.sleep(300);
+            client.disconnect();
+            Thread.sleep(3000);
+
+            assertEquals(1, connectionAttempts.get());
+        }
     }
 
     @SuppressWarnings("unchecked")

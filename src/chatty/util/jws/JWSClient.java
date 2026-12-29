@@ -123,6 +123,10 @@ public class JWSClient implements MessageHandler {
 
                     @Override
                     public void run() {
+                        if (requestedClose) {
+                            // Disconnected while waiting to reconnect
+                            return;
+                        }
                         LOGGER.info(debugPrefix+"Trying to reconnect to "+c.getURI());
                         // For better debug output on failing to reconnect
                         lastConnectionAttempt.setSync();
