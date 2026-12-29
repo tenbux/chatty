@@ -839,6 +839,7 @@ public class SettingsManager {
         settings.addString("statusWriter", "");
         
         settings.addMap("rewards", new HashMap(), Setting.STRING);
+        settings.addBoolean("pointsFeed", true);
         
         settings.addBoolean("pronouns", false);
         settings.addBoolean("pronounsChat", false);

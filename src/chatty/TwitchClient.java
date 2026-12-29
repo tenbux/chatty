@@ -34,6 +34,8 @@ import chatty.util.api.TwitchApi.RequestResultCode;
 import chatty.util.api.eventsub.EventSubListener;
 import chatty.util.api.eventsub.EventSubManager;
 import chatty.util.api.eventsub.payloads.*;
+import chatty.util.api.pointsfeed.PointsFeed;
+import chatty.util.api.pointsfeed.RewardRedemption;
 import chatty.util.api.usericons.Usericon;
 import chatty.util.api.usericons.UsericonManager;
 import chatty.util.chatlog.ChatLog;
@@ -117,6 +119,7 @@ public class TwitchClient {
     public final TwitchApi api;
     
     public final EventSubManager eventSub;
+    private final PointsFeed pointsFeed;
     
     public final EmotesetManager emotesetManager;
     
@@ -290,6 +293,15 @@ public class TwitchClient {
         
         eventSub = new EventSubManager("wss://eventsub.wss.twitch.tv/ws", new EventSubResults(), api);
 //        eventSub = new EventSubManager("ws://localhost:8080/eventsub", new EventSubResults(), api);
+        pointsFeed = new PointsFeed(
+                (stream, result) -> api.waitForUserId(r -> result.accept(r.getId(stream)), stream),
+                this::pointsRedeemed,
+                settings.getBoolean("pointsFeed"));
+        settings.addSettingChangeListener((setting, type, value) -> {
+            if (setting.equals("pointsFeed")) {
+                pointsFeed.setEnabled(settings.getBoolean("pointsFeed"));
+            }
+        });
         
         frankerFaceZ = new FrankerFaceZ(new EmoticonsListener(), settings, api);
         sevenTV = new SevenTV(new EmoteListener(), api);
@@ -711,6 +723,7 @@ public class TwitchClient {
             eventSub.unlistenSuspicousMessage(room.getStream());
             eventSub.unlistenWarnings(room.getStream());
             eventSub.unlistenMessageHeld(room.getStream());
+            pointsFeed.unlisten(room.getStream());
             streamLiveTracker.forget(room.getStream());
         }
     }
@@ -1914,6 +1927,7 @@ public class TwitchClient {
             });
             case "es_t" -> LOGGER.info(eventSub.getTopics());
             case "es_lt" -> eventSub.logActiveTopics();
+            case "pf_s" -> LOGGER.info(pointsFeed.getStatus());
             case "repeat" -> {
                 String[] split = parameter.split(" ", 2);
                 int count = Integer.parseInt(split[0]);
@@ -2647,8 +2661,7 @@ public class TwitchClient {
                 if (c.isChannelOpen(Helper.toChannel(data.stream))) {
                     User user = c.getUser(Helper.toChannel(data.stream), data.redeemedByUsername);
                     // Uses added source and reward id for merging
-                    String text = String.format("%s redeemed %s (%,d)",
-                                                data.redeemedByUsername, data.rewardTitle, data.rewardCost);
+                    String text = makePointsText(data.redeemedByUsername, data.rewardTitle, data.rewardCost);
                     g.printPointsNotice(user, text, data.attachedMsg,
                                         MsgTags.create("chatty-source", "eventsub",
                                                        "custom-reward-id", data.rewardId),
@@ -2663,6 +2676,25 @@ public class TwitchClient {
             Logging.logEventSub(info);
         }
         
+    }
+    
+    private void pointsRedeemed(String stream, RewardRedemption redemption) {
+        // Also for showing the reward name if only the chat message is received
+        settings.mapPut("rewards", redemption.rewardId(), redemption.title());
+        String channel = Helper.toChannel(stream);
+        if (c.isChannelOpen(channel)) {
+            User user = c.getUser(channel, redemption.login());
+            String text = makePointsText(redemption.displayName(), redemption.title(), redemption.cost());
+            // Same tags as for EventSub, for merging with the chat message
+            g.printPointsNotice(user, text, redemption.text(),
+                                MsgTags.create("chatty-source", "eventsub",
+                                               "custom-reward-id", redemption.rewardId()),
+                                redemption.id(), false, null);
+        }
+    }
+    
+    static String makePointsText(String name, String title, int cost) {
+        return String.format("%s redeemed %s (%,d)", name, title, cost);
     }
     
     /**
@@ -3467,6 +3499,7 @@ public class TwitchClient {
         c.disconnect();
         frankerFaceZ.disconnectWs();
         eventSub.disconnect();
+        pointsFeed.disconnect();
         g.cleanUp();
         chatLog.close();
         System.exit(0);
@@ -3578,6 +3611,11 @@ public class TwitchClient {
             
             if (AccessChecker.isBroadcaster(user, TokenInfo.Scope.READ_POINTS)) {
                 eventSub.listenPoints(user.getStream());
+                // Would show every redemption twice
+                pointsFeed.unlisten(user.getStream());
+            }
+            else {
+                pointsFeed.listen(user.getStream());
             }
         }
         
