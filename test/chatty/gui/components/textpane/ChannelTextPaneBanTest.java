@@ -33,13 +33,23 @@ public class ChannelTextPaneBanTest {
         assertBanFound(false);
     }
 
+    @Test
+    public void test_repeatedBan_withoutTimestamps_isFound() throws Exception {
+        assertBanFound(false, 2);
+    }
+
     private static void assertBanFound(boolean isTimestampEnabled) throws Exception {
+        assertBanFound(isTimestampEnabled, 1);
+    }
+
+    private static void assertBanFound(boolean isTimestampEnabled, int count) throws Exception {
         MainGui main = createUninitialized(MainGui.class);
         Throwable[] error = new Throwable[1];
         SwingUtilities.invokeAndWait(() -> {
             try {
                 Settings settings = createDefaultSettings();
                 settings.setBoolean("showBanMessages", true);
+                settings.setBoolean("combineBanMessages", true);
                 if (!isTimestampEnabled) {
                     settings.setString("timestamp", "off");
                 }
@@ -48,7 +58,9 @@ public class ChannelTextPaneBanTest {
                 pane.setScrollPane(new JScrollPane(pane));
                 User user = new User("usera", Room.createRegular("#somestream"));
                 pane.printLine("before");
-                pane.userBanned(user, 600, null, null);
+                for (int i = 0; i < count; i++) {
+                    pane.userBanned(user, 600, null, null);
+                }
                 pane.printLine("after");
 
                 List<Element> lines = new ArrayList<>();
