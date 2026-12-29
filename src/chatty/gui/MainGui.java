@@ -8,6 +8,7 @@ import chatty.gui.colors.MsgColorItem;
 import chatty.gui.colors.MsgColorManager;
 import chatty.gui.colors.UsercolorItem;
 import chatty.gui.components.*;
+import chatty.gui.components.activity.ActivityEntries;
 import chatty.gui.components.admin.AdminDialog;
 import chatty.gui.components.admin.SelectGameDialog;
 import chatty.gui.components.admin.StatusHistory;
@@ -3655,6 +3656,10 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
                 }
             }
 
+            if (bitsAmount > 0 && !whisper) {
+                chan.addActivity(ActivityEntries.cheer(user, bitsAmount, text, tags, System.currentTimeMillis()), ignored);
+            }
+
             RoutingTargets routingTargets = new RoutingTargets();
 
             // Do stuff if ignored, without printing message
@@ -3842,7 +3847,9 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
     }
     
     private boolean printUsernoticeInternal(UserNotice m) {
-        boolean notIgnored = printInfo(channels.getChannel(m.user.getRoom()), m);
+        Channel chan = channels.getChannel(m.user.getRoom());
+        boolean notIgnored = printInfo(chan, m);
+        chan.addActivity(ActivityEntries.fromNotice(m, System.currentTimeMillis()), !notIgnored);
         
         // Only add if not dummy user (dummy user possibly not used anymore)
         if (!m.user.getName().isEmpty()) {
@@ -3901,6 +3908,11 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
         return checkHighlight(HighlightItem.Type.INFO, text, msgStart, msgEnd, channel, ab,
                 user, client.getLocalUser(channel), tags, hl, setting, false,
                 ignored);
+    }
+    
+    private boolean isInfoIgnored(Channel channel, User user, InfoMessage message) {
+        return checkInfoMsg(ignoreList, "ignore", message.text, message.getMsgStart(), message.getMsgEnd(),
+                user, message.tags, channel.getChannel(), client.addressbook, false);
     }
     
     protected void ignoredMessagesCount(String channel, String message) {
@@ -4096,7 +4108,7 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
         MsgTags tags = message.tags;
         User localUser = client.getLocalUser(channel.getChannel());
         RoutingTargets routingTargets = new RoutingTargets();
-        boolean ignored = checkInfoMsg(ignoreList, "ignore", message.text, message.getMsgStart(), message.getMsgEnd(), user, tags, channel.getChannel(), client.addressbook, false);
+        boolean ignored = isInfoIgnored(channel, user, message);
         boolean highlighted = false;
         boolean ignoreCheck = !ignored
                 || highlighter.hasOverrideIgnored()
@@ -4300,9 +4312,13 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
                     // Automod
                     String username = update.getUsername();
                     String message = update.getMessage();
+                    User user = client.getUser(channel, username);
+                    AutoModMessage heldMessage = new AutoModMessage(user, message, update.getMsgId());
+                    // Without user, so the result is the same as in printInfo
+                    chan.addActivity(ActivityEntries.fromModAction(data, ownAction),
+                            isInfoIgnored(chan, null, heldMessage));
                     if (client.settings.getBoolean("showAutoMod")) {
-                        User user = client.getUser(channel, username);
-                        printInfo(chan, new AutoModMessage(user, message, update.getMsgId()));
+                        printInfo(chan, heldMessage);
                     }
                     notificationManager.autoModMessage(channel, username, message);
                 }
@@ -4326,8 +4342,28 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
                     // TODO: Output that output of reason or by isn't affected by ignore etc.
                     ModLogInfo infoMessage = new ModLogInfo(chan, data, showActionby, ownAction);
                     infoMessage.setHidden(!showMessage);
-                    printInfo(chan, infoMessage);
+                    boolean notIgnored = printInfo(chan, infoMessage);
+                    chan.addActivity(ActivityEntries.fromModAction(data, ownAction), !notIgnored);
                 }
+            }
+        });
+    }
+
+    /**
+     * Adds a raid started by the given channel to its activity list.
+     *
+     * @param channel The raiding channel
+     * @param toLogin The name of the raided channel
+     * @param viewers The number of viewers
+     * @param chatLine The line shown in chat for it, for checking the ignore
+     * list
+     */
+    public void addOutgoingRaid(String channel, String toLogin, int viewers, String chatLine) {
+        SwingUtilities.invokeLater(() -> {
+            Channel chan = channels.getExistingChannel(channel);
+            if (chan != null) {
+                chan.addActivity(ActivityEntries.outgoingRaid(toLogin, viewers, System.currentTimeMillis()),
+                        isInfoIgnored(chan, null, InfoMessage.createInfo(chatLine)));
             }
         });
     }
@@ -4344,6 +4380,8 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
             if (chan == null) {
                 return;
             }
+            chan.addActivity(ActivityEntries.suspicious(user, data, System.currentTimeMillis()),
+                    userIgnored(user, false));
             //--------------------------
             // Restricted Message
             //--------------------------
