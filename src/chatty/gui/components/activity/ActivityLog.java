@@ -45,7 +45,7 @@ public class ActivityLog {
             // The hold and its outcome can arrive in either order
             if (entry.isUpdate()) {
                 entries.set(existing, new ActivityEntry(entries.get(existing).time(), entry.kind(),
-                        entry.parts(), entry.key(), entry.isOwn(), true));
+                        entry.parts(), entry.key(), entry.isOwn(), true, entry.target()));
             }
             return entry.isUpdate();
         }

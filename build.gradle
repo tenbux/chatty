@@ -15,7 +15,8 @@ tasks.withType(JavaExec).configureEach {
     jvmArgs '--enable-native-access=ALL-UNNAMED'
 }
 test {
-    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    // Keeps tests that open windows from taking focus on macOS
+    jvmArgs '--enable-native-access=ALL-UNNAMED', '-Dapple.awt.UIElement=true'
 }
 
 sourceCompatibility = 21

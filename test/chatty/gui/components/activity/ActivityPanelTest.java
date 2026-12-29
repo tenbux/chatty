@@ -3,12 +3,15 @@ package chatty.gui.components.activity;
 
 import chatty.gui.components.activity.ActivityEntry.Kind;
 import chatty.gui.components.activity.ActivityEntry.Part;
+import chatty.gui.components.textpane.ChatTarget;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Font;
 import java.awt.GraphicsEnvironment;
+import java.awt.Point;
+import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Rectangle2D;
 import java.util.ArrayList;
@@ -16,6 +19,9 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.swing.AbstractButton;
+import javax.swing.JLabel;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTextPane;
@@ -28,6 +34,7 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class ActivityPanelTest {
@@ -44,6 +51,9 @@ public class ActivityPanelTest {
         }
     };
     private final List<String> clickedNames = new ArrayList<>();
+    private final List<ChatTarget> jumps = new ArrayList<>();
+    private final List<String> copied = new ArrayList<>();
+    private boolean isInChat = true;
     private ActivityPanel panel;
     private JWindow window;
 
@@ -56,6 +66,17 @@ public class ActivityPanelTest {
                 @Override
                 public void nameClicked(String username) {
                     clickedNames.add(username);
+                }
+
+                @Override
+                public boolean jumpRequested(ChatTarget target) {
+                    jumps.add(target);
+                    return isInChat;
+                }
+
+                @Override
+                public void copyRequested(String text) {
+                    copied.add(text);
                 }
 
                 @Override
@@ -217,6 +238,147 @@ public class ActivityPanelTest {
     }
 
     @Test
+    public void test_doubleClickRow_requestsJump() throws Exception {
+        showWindow(true);
+        onEdt(() -> {
+            addWithTargets(3);
+            doubleClick(getText().indexOf("entry 1"));
+            assertEquals(List.of(new ChatTarget.Line(1)), jumps);
+            assertNull(textPane().getSelectedText());
+            assertFalse(isHintShown());
+        });
+    }
+
+    @Test
+    public void test_doubleClickRow_notInChat_showsHint() throws Exception {
+        showWindow(true);
+        isInChat = false;
+        onEdt(() -> {
+            addWithTargets(1);
+            doubleClick(getText().indexOf("entry 0"));
+            assertTrue(isHintShown());
+        });
+    }
+
+    @Test
+    public void test_doubleClickName_doesNotJump() throws Exception {
+        showWindow(true);
+        onEdt(() -> {
+            log.add(new ActivityEntry(1, Kind.REDEEM, List.of(new Part("SomeUser", "someuser")),
+                    null, false, false, new ChatTarget.Line(1)), false, true);
+            panel.rebuild();
+            doubleClick(getText().indexOf("SomeUser") + 2);
+            assertEquals(List.of(), jumps);
+        });
+    }
+
+    @Test
+    public void test_doubleClickBelowRows_doesNotJump() throws Exception {
+        showWindow(true);
+        onEdt(() -> {
+            addWithTargets(1);
+            doubleClickAt(20, textPane().getHeight() - 5);
+            assertEquals(List.of(), jumps);
+        });
+    }
+
+    @Test
+    public void test_drag_selectsVisiblyWithoutFocus() throws Exception {
+        showWindow(true);
+        onEdt(() -> {
+            addWithTargets(3);
+            select("entry 0", "entry 2");
+            assertTrue(textPane().getSelectedText().startsWith("entry 0\n"));
+            assertEquals(1, textPane().getHighlighter().getHighlights().length);
+            assertFalse(textPane().isFocusOwner());
+        });
+    }
+
+    @Test
+    public void test_rebuild_keepsSelectedText() throws Exception {
+        showWindow(true);
+        onEdt(() -> {
+            addWithTargets(3);
+            select("entry 1", "entry 2");
+            String selected = textPane().getSelectedText();
+
+            log.add(entry(0, "inserted before"), false, true);
+            log.add(entry(100, "added after"), false, true);
+            panel.rebuild();
+            assertEquals(selected, textPane().getSelectedText());
+
+            log.clear();
+            panel.rebuild();
+            assertNull(textPane().getSelectedText());
+        });
+    }
+
+    @Test
+    public void test_entriesChanged_whileMouseIsDown_updatesAfterRelease() throws Exception {
+        showWindow(true);
+        onEdt(() -> {
+            addWithTargets(1);
+            mouse(MouseEvent.MOUSE_PRESSED, getText().indexOf("entry 0"), 1, 0);
+            add(5, "later");
+        });
+        Thread.sleep(300);
+        assertFalse(getText().contains("later"));
+
+        onEdt(() -> mouse(MouseEvent.MOUSE_RELEASED, getText().indexOf("entry 0"), 1, 0));
+        assertTrue(getText().contains("later"));
+    }
+
+    @Test
+    public void test_menu_withSelection_copiesSelection() throws Exception {
+        showWindow(true);
+        onEdt(() -> {
+            addWithTargets(3);
+            select("entry 0", "entry 2");
+            String selected = textPane().getSelectedText();
+            menuItem("entry 1", "Copy").doClick();
+            assertEquals(List.of(selected), copied);
+        });
+    }
+
+    @Test
+    public void test_menu_withoutSelection_copiesLine() throws Exception {
+        showWindow(true);
+        onEdt(() -> {
+            addWithTargets(3);
+            menuItem("entry 1", "Copy line").doClick();
+            assertEquals(List.of(getText().split("\n")[1]), copied);
+        });
+    }
+
+    @Test
+    public void test_menu_goToMessage_requestsJump() throws Exception {
+        showWindow(true);
+        onEdt(() -> {
+            addWithTargets(3);
+            menuItem("entry 2", "Go to message").doClick();
+            assertEquals(List.of(new ChatTarget.Line(2)), jumps);
+            assertNotFocusable(menu("entry 2"));
+        });
+    }
+
+    @Test
+    public void test_ctrlClick_keepsSelectionAndIsNoNameClick() throws Exception {
+        showWindow(true);
+        onEdt(() -> {
+            log.add(new ActivityEntry(1, Kind.REDEEM, List.of(new Part("SomeUser", "someuser"),
+                    new Part(" redeemed something", null)), null, false, false), false, true);
+            panel.rebuild();
+            select("redeemed", "something");
+            int name = getText().indexOf("SomeUser") + 2;
+            mouse(MouseEvent.MOUSE_PRESSED, name, 1, InputEvent.CTRL_DOWN_MASK);
+            mouse(MouseEvent.MOUSE_RELEASED, name, 1, InputEvent.CTRL_DOWN_MASK);
+            mouse(MouseEvent.MOUSE_CLICKED, name, 1, InputEvent.CTRL_DOWN_MASK);
+            assertEquals("redeemed ", textPane().getSelectedText());
+            assertEquals(List.of(), clickedNames);
+        });
+    }
+
+    @Test
     public void test_newEntry_whileAtBottom_scrollsToBottom() throws Exception {
         showWindow(true);
         addMany(100);
@@ -296,7 +458,8 @@ public class ActivityPanelTest {
             window.setFocusableWindowState(false);
             panel.setVisible(isPanelVisible);
             window.add(panel, BorderLayout.CENTER);
-            window.setBounds(0, 0, 400, 200);
+            // Outside of the screen, so it does not cover anything
+            window.setBounds(-5000, 0, 400, 200);
             window.setVisible(true);
             window.validate();
         });
@@ -379,6 +542,73 @@ public class ActivityPanelTest {
     private void clickAt(int x, int y) {
         textPane().dispatchEvent(new MouseEvent(textPane(), MouseEvent.MOUSE_CLICKED,
                 System.currentTimeMillis(), 0, x, y, 1, false, MouseEvent.BUTTON1));
+    }
+
+    private void addWithTargets(int count) {
+        for (int i = 0; i < count; i++) {
+            log.add(new ActivityEntry(i, Kind.NOTICE, List.of(new Part("entry " + i, null)), null,
+                    false, false, new ChatTarget.Line(i)), false, true);
+        }
+        panel.rebuild();
+    }
+
+    private void doubleClick(int offset) throws Exception {
+        Rectangle2D r = position(offset);
+        doubleClickAt((int) r.getX() + 1, (int) r.getCenterY());
+    }
+
+    private void doubleClickAt(int x, int y) {
+        for (int clickCount = 1; clickCount <= 2; clickCount++) {
+            mouseAt(MouseEvent.MOUSE_PRESSED, x, y, clickCount, 0);
+            mouseAt(MouseEvent.MOUSE_RELEASED, x, y, clickCount, 0);
+            mouseAt(MouseEvent.MOUSE_CLICKED, x, y, clickCount, 0);
+        }
+    }
+
+    private void select(String from, String to) throws Exception {
+        int start = getText().indexOf(from);
+        int end = getText().indexOf(to);
+        mouse(MouseEvent.MOUSE_PRESSED, start, 1, 0);
+        mouse(MouseEvent.MOUSE_DRAGGED, end, 1, 0);
+        mouse(MouseEvent.MOUSE_RELEASED, end, 1, 0);
+    }
+
+    private void mouse(int type, int offset, int clickCount, int modifiers) throws Exception {
+        Rectangle2D r = position(offset);
+        mouseAt(type, (int) r.getX() + 1, (int) r.getCenterY(), clickCount, modifiers);
+    }
+
+    private void mouseAt(int type, int x, int y, int clickCount, int modifiers) {
+        textPane().dispatchEvent(new MouseEvent(textPane(), type, System.currentTimeMillis(),
+                InputEvent.BUTTON1_DOWN_MASK | modifiers, x, y, clickCount, false, MouseEvent.BUTTON1));
+    }
+
+    private JPopupMenu menu(String rowText) throws Exception {
+        Rectangle2D r = position(getText().indexOf(rowText));
+        return panel.createEntryMenu(new Point((int) r.getX() + 1, (int) r.getCenterY()));
+    }
+
+    private AbstractButton menuItem(String rowText, String label) throws Exception {
+        for (Component c : menu(rowText).getComponents()) {
+            if (c instanceof AbstractButton item && item.getText().equals(label)) {
+                return item;
+            }
+        }
+        throw new AssertionError("No menu item: " + label);
+    }
+
+    private boolean isHintShown() {
+        return isHintShown(panel);
+    }
+
+    private static boolean isHintShown(Container parent) {
+        for (Component c : parent.getComponents()) {
+            if (c instanceof JLabel label && "No longer in chat".equals(label.getText())
+                    || c instanceof Container container && isHintShown(container)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static void assertNotFocusable(Component c) {

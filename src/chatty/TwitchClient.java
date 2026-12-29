@@ -2571,8 +2571,7 @@ public class TwitchClient {
                 String text = String.format("[Raid] Now raiding %s with %d viewers.",
                         raid.toLogin, raid.viewers);
                 MsgTags tags = MsgTags.createLinks(new MsgTags.Link(MsgTags.Link.Type.JOIN, Helper.toChannel(raid.toLogin), "Join"));
-                g.printInfo(c.getRoomByChannel(channel), text, tags);
-                g.addOutgoingRaid(channel, raid.toLogin, raid.viewers, text);
+                g.printOutgoingRaid(c.getRoomByChannel(channel), raid.toLogin, raid.viewers, text, tags);
             }
             String pollMessage = PollPayload.getPollMessage(message);
             if (pollMessage != null) {

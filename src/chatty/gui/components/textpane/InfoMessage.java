@@ -69,10 +69,14 @@ public class InfoMessage {
     }
     
     public InfoMessage(Type msgType, String text, MsgTags tags) {
+        this(msgType, text, tags, Message.getLineId());
+    }
+    
+    private InfoMessage(Type msgType, String text, MsgTags tags, long lineId) {
         this.msgType = msgType;
         this.text = text;
         this.tags = tags;
-        lineId = Message.getLineId();
+        this.lineId = lineId;
     }
     
     public InfoMessage(InfoMessage other) {
@@ -103,6 +107,17 @@ public class InfoMessage {
     
     public static InfoMessage createInfo(String text, MsgTags tags) {
         return new InfoMessage(Type.INFO, text, tags);
+    }
+    
+    /**
+     * Creates a message that takes the place of one that wasn't output.
+     *
+     * @param text The text
+     * @param lineId The line ID of the other message
+     * @return The message
+     */
+    public static InfoMessage createInfo(String text, long lineId) {
+        return new InfoMessage(Type.INFO, text, MsgTags.EMPTY, lineId);
     }
     
     public static InfoMessage createSystem(String text) {

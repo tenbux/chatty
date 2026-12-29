@@ -4723,13 +4723,25 @@ public class ChannelTextPane extends JTextPane implements LinkListener, CachedIm
     private SimplePopup linePopup;
     
     public void scrollToLine(long lineId, String label) {
-        Element line = getLineForId(lineId);
+        scrollTo(new ChatTarget.Line(lineId), label);
+    }
+    
+    /**
+     * Scrolls to a line and shows a popup at it.
+     *
+     * @param target The line
+     * @param label The text of the popup
+     * @return false if there is no such line
+     */
+    public boolean scrollTo(ChatTarget target, String label) {
+        Element line = target.find(iterateLines());
         if (line != null) {
             try {
                 Rectangle2D rect = modelToView2D(line.getStartOffset());
                 if (rect != null) {
                     Rectangle r = rect.getBounds();
-                    r.translate(0, -50);
+                    // Keep some distance, whichever direction it scrolls to
+                    r.grow(0, 50);
                     scrollRectToVisible(r);
                 }
                 if (linePopup == null) {
@@ -4740,6 +4752,7 @@ public class ChannelTextPane extends JTextPane implements LinkListener, CachedIm
                 LOGGER.warning("Bad Location");
             }
         }
+        return line != null;
     }
     
 }

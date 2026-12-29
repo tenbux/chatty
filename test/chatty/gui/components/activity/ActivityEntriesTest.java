@@ -4,6 +4,8 @@ import chatty.Room;
 import chatty.User;
 import chatty.gui.components.activity.ActivityEntry.Kind;
 import chatty.gui.components.activity.ActivityEntry.Part;
+import chatty.gui.components.textpane.ChatTarget;
+import chatty.gui.components.textpane.ModLogInfo;
 import chatty.gui.components.textpane.UserNotice;
 import chatty.util.api.eventsub.payloads.ModActionPayload;
 import chatty.util.api.eventsub.payloads.SuspiciousMessagePayload;
@@ -19,12 +21,14 @@ import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class ActivityEntriesTest {
 
     private static final long NOW = 5000;
+    private static final long LINE_ID = 77;
     private static final Room ROOM = Room.createRegular("#somestream");
     private static final User USER_A = new User("usera", "UserA", ROOM);
 
@@ -117,7 +121,7 @@ public class ActivityEntriesTest {
 
     @Test
     public void test_cheer() {
-        ActivityEntry entry = ActivityEntries.cheer(USER_A, 100, "Cheer100 nice", MsgTags.EMPTY, NOW);
+        ActivityEntry entry = ActivityEntries.cheer(USER_A, 100, "Cheer100 nice", MsgTags.EMPTY, NOW, LINE_ID);
 
         assertEntry(entry, Kind.CHEER, "UserA cheered 100: Cheer100 nice", "usera");
         assertEquals(NOW, entry.time());
@@ -125,7 +129,7 @@ public class ActivityEntriesTest {
 
     @Test
     public void test_outgoingRaid() {
-        ActivityEntry entry = ActivityEntries.outgoingRaid("userb", 50, NOW);
+        ActivityEntry entry = ActivityEntries.outgoingRaid("userb", 50, NOW, LINE_ID);
 
         assertEntry(entry, Kind.OUTGOING_RAID, "Now raiding userb with 50 viewers");
         assertEquals(NOW, entry.time());
@@ -151,19 +155,19 @@ public class ActivityEntriesTest {
     @Test
     public void test_fromModAction_ban() throws ParseException {
         ModActionPayload data = ModActionPayload.decode(modAction("ban", "", "userc", "\"reason\":\"spam by userc\""));
-        ActivityEntry entry = ActivityEntries.fromModAction(data, false);
+        ActivityEntry entry = ActivityEntries.fromModAction(data, false, LINE_ID);
 
         assertEntry(entry, Kind.MOD_ACTION, "modb: ban userc spam by userc", "modb", "userc");
         assertEquals(data.action.eventCreatedAt, entry.time());
         assertNull(entry.key());
         assertFalse(entry.isOwn());
-        assertTrue(ActivityEntries.fromModAction(data, true).isOwn());
+        assertTrue(ActivityEntries.fromModAction(data, true, LINE_ID).isOwn());
     }
 
     @Test
     public void test_fromModAction_targetNamedLikeAction_onlyTargetIsClickable() throws ParseException {
         ActivityEntry entry = ActivityEntries.fromModAction(
-                ModActionPayload.decode(modAction("unban", "", "unban", "\"x\":1")), false);
+                ModActionPayload.decode(modAction("unban", "", "unban", "\"x\":1")), false, LINE_ID);
 
         assertEntry(entry, Kind.MOD_ACTION, "modb: unban unban", "modb", "unban");
         assertEquals(new Part("unban", "unban"), entry.parts().get(entry.parts().size() - 1));
@@ -172,7 +176,7 @@ public class ActivityEntriesTest {
     @Test
     public void test_fromModAction_sharedChat_namesPartnerChannel() throws ParseException {
         ActivityEntry entry = ActivityEntries.fromModAction(ModActionPayload.decode(modAction("ban",
-                "\"source_broadcaster_user_login\":\"partner\",", "userc", "\"reason\":\"\"")), false);
+                "\"source_broadcaster_user_login\":\"partner\",", "userc", "\"reason\":\"\"")), false, LINE_ID);
 
         assertEquals("modb: ban userc (#partner)", entry.text());
     }
@@ -180,14 +184,14 @@ public class ActivityEntriesTest {
     @Test
     public void test_fromModAction_shoutout_targetIsClickable() {
         assertEntry(ActivityEntries.fromModAction(new ModActionPayload("shoutout", "modb",
-                        new ModActionPayload.Shoutout("userc"), "somestream", null), false),
+                        new ModActionPayload.Shoutout("userc"), "somestream", null), false, LINE_ID),
                 Kind.MOD_ACTION, "modb: shoutout userc", "modb", "userc");
     }
 
     @Test
     public void test_fromModAction_suspiciousUpdate_targetIsClickable() {
         assertEntry(ActivityEntries.fromModAction(new ModActionPayload("restricted", "modb",
-                        new ModActionPayload.SuspiciousUpdate("restricted", "userc"), "somestream", null), false),
+                        new ModActionPayload.SuspiciousUpdate("restricted", "userc"), "somestream", null), false, LINE_ID),
                 Kind.MOD_ACTION, "modb: suspicious_user_restricted userc", "modb", "userc");
     }
 
@@ -195,7 +199,7 @@ public class ActivityEntriesTest {
     public void test_fromModAction_shieldModeWithoutActionData_isListed() {
         long before = System.currentTimeMillis();
         ActivityEntry entry = ActivityEntries.fromModAction(
-                new ModActionPayload("shieldMode", "modb", null, "somestream", null), false);
+                new ModActionPayload("shieldMode", "modb", null, "somestream", null), false, LINE_ID);
 
         assertEntry(entry, Kind.MOD_ACTION, "modb: shieldMode", "modb");
         assertTrue(entry.time() >= before);
@@ -205,7 +209,7 @@ public class ActivityEntriesTest {
     public void test_fromModAction_withoutModerator_hasNoPrefix() {
         for (String moderator : new String[]{null, ""}) {
             assertEntry(ActivityEntries.fromModAction(
-                            new ModActionPayload("shieldMode", moderator, null, "somestream", null), false),
+                            new ModActionPayload("shieldMode", moderator, null, "somestream", null), false, LINE_ID),
                     Kind.MOD_ACTION, "shieldMode");
         }
     }
@@ -213,7 +217,7 @@ public class ActivityEntriesTest {
     @Test
     public void test_fromModAction_acknowledgedWarning() {
         assertEntry(ActivityEntries.fromModAction(
-                        new ModActionPayload("acknowledge_warning", "userc", null, "somestream", null), false),
+                        new ModActionPayload("acknowledge_warning", "userc", null, "somestream", null), false, LINE_ID),
                 Kind.MOD_ACTION, "userc acknowledged a warning", "userc");
     }
 
@@ -223,7 +227,7 @@ public class ActivityEntriesTest {
 
     @Test
     public void test_fromModAction_autoModHeld() throws ParseException {
-        ActivityEntry entry = ActivityEntries.fromModAction(ModActionPayload.decodeAutomodHeld(autoMod("")), false);
+        ActivityEntry entry = ActivityEntries.fromModAction(ModActionPayload.decodeAutomodHeld(autoMod("")), false, LINE_ID);
 
         assertEntry(entry, Kind.AUTOMOD, "AutoMod held usere: \"bad words\"", "usere");
         assertEquals("msg-1", entry.key());
@@ -234,7 +238,7 @@ public class ActivityEntriesTest {
     public void test_fromModAction_autoModOutcome() throws ParseException {
         for (String status : List.of("approved", "denied")) {
             ActivityEntry entry = ActivityEntries.fromModAction(ModActionPayload.decodeAutomodUpdate(
-                    autoMod(",\"moderator_user_login\":\"modb\",\"status\":\"" + status + "\"")), true);
+                    autoMod(",\"moderator_user_login\":\"modb\",\"status\":\"" + status + "\"")), true, LINE_ID);
 
             assertEntry(entry, Kind.AUTOMOD, "AutoMod held usere: \"bad words\" (" + status + " by modb)",
                     "usere", "modb");
@@ -248,7 +252,7 @@ public class ActivityEntriesTest {
     public void test_fromModAction_autoModExpired() throws ParseException {
         for (String moderator : List.of("null", "\"\"")) {
             ActivityEntry entry = ActivityEntries.fromModAction(ModActionPayload.decodeAutomodUpdate(
-                    autoMod(",\"moderator_user_login\":" + moderator + ",\"status\":\"expired\"")), false);
+                    autoMod(",\"moderator_user_login\":" + moderator + ",\"status\":\"expired\"")), false, LINE_ID);
 
             assertEntry(entry, Kind.AUTOMOD, "AutoMod held usere: \"bad words\" (expired)", "usere");
             assertTrue(entry.isUpdate());
@@ -259,7 +263,7 @@ public class ActivityEntriesTest {
     public void test_fromModAction_autoModOutcomeWithoutModerator() throws ParseException {
         ModActionPayload.ModAction action = ModActionPayload.decodeAutomodHeld(autoMod("")).action;
         ActivityEntry entry = ActivityEntries.fromModAction(
-                new ModActionPayload("denied_automod_message", null, action, "somestream", null), false);
+                new ModActionPayload("denied_automod_message", null, action, "somestream", null), false, LINE_ID);
 
         assertEntry(entry, Kind.AUTOMOD, "AutoMod held usere: \"bad words\" (denied)", "usere");
     }
@@ -267,7 +271,67 @@ public class ActivityEntriesTest {
     @Test
     public void test_fromModAction_autoModUnknownStatus_isNotListed() throws ParseException {
         assertNull(ActivityEntries.fromModAction(
-                ModActionPayload.decodeAutomodUpdate(autoMod(",\"status\":\"something\"")), false));
+                ModActionPayload.decodeAutomodUpdate(autoMod(",\"status\":\"something\"")), false, LINE_ID));
+    }
+
+    //==========================
+    // Line in chat
+    //==========================
+
+    @Test
+    public void test_target_noticeCheerAndRaid_areTheirOwnLine() {
+        UserNotice notice = new UserNotice("Points", USER_A, "redeemed Something", null, MsgTags.EMPTY);
+
+        assertEquals(new ChatTarget.Line(notice.lineId), ActivityEntries.fromNotice(notice, NOW).target());
+        assertEquals(new ChatTarget.Line(LINE_ID),
+                ActivityEntries.cheer(USER_A, 1, "", MsgTags.EMPTY, NOW, LINE_ID).target());
+        assertEquals(new ChatTarget.Line(LINE_ID),
+                ActivityEntries.outgoingRaid("userb", 50, NOW, LINE_ID).target());
+    }
+
+    @Test
+    public void test_target_suspicious_isTheMessage() {
+        SuspiciousMessagePayload data = new SuspiciousMessagePayload("somestream", "usera", "id", null,
+                Set.of(), SuspiciousMessagePayload.BanEvasionEvaluation.UNKNOWN_EVADER,
+                SuspiciousMessagePayload.Treatment.RESTRICTED, Set.of(), "hello");
+
+        assertEquals(new ChatTarget.Message(data.aboutMessageId),
+                ActivityEntries.suspicious(USER_A, data, NOW).target());
+        assertNotNull(data.aboutMessageId);
+    }
+
+    @Test
+    public void test_target_delete_isTheMessage() throws ParseException {
+        ModActionPayload data = ModActionPayload.decode(modAction("delete", "", "userc",
+                "\"message_id\":\"msg-2\",\"message_body\":\"text\""));
+
+        assertEquals(new ChatTarget.Message("msg-2"), ActivityEntries.fromModAction(data, false, LINE_ID).target());
+    }
+
+    @Test
+    public void test_target_banAndTimeout_areTheBanOfTheUser() throws ParseException {
+        for (JSONObject json : List.of(
+                modAction("ban", "", "userc", "\"reason\":\"\""),
+                modAction("timeout", "", "userc", "\"reason\":\"\",\"expires_at\":\"2026-01-01T00:00:00Z\""))) {
+            ModActionPayload data = ModActionPayload.decode(json);
+
+            assertEquals(new ChatTarget.Ban(LINE_ID, "userc", data.action.eventCreatedAt),
+                    ActivityEntries.fromModAction(data, false, LINE_ID).target());
+        }
+    }
+
+    @Test
+    public void test_target_otherModAction_isTheLineForTheCommand() throws ParseException {
+        ModActionPayload data = ModActionPayload.decode(modAction("unban", "", "userc", "\"x\":1"));
+
+        assertEquals(new ChatTarget.ModAction(LINE_ID, ModLogInfo.makeCommand(data), data.action.eventCreatedAt),
+                ActivityEntries.fromModAction(data, false, LINE_ID).target());
+    }
+
+    @Test
+    public void test_target_autoMod_isTheHeldMessage() throws ParseException {
+        assertEquals(new ChatTarget.HeldMessage("msg-1"), ActivityEntries.fromModAction(
+                ModActionPayload.decodeAutomodHeld(autoMod("")), false, LINE_ID).target());
     }
 
     //==========================

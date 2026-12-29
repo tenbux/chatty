@@ -1,5 +1,6 @@
 package chatty.gui.components.activity;
 
+import chatty.gui.components.textpane.ChatTarget;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -13,9 +14,18 @@ import java.util.stream.Collectors;
  * {@link Kind#SUSPICIOUS}, otherwise null
  * @param isOwn Whether the local user did this
  * @param isUpdate Whether this is the outcome of a message held by AutoMod
+ * @param target The line in chat this belongs to, null if there is none
  */
 public record ActivityEntry(long time, Kind kind, List<Part> parts, String key,
-                            boolean isOwn, boolean isUpdate) {
+                            boolean isOwn, boolean isUpdate, ChatTarget target) {
+
+    /**
+     * Creates an entry that doesn't belong to a line in chat.
+     */
+    public ActivityEntry(long time, Kind kind, List<Part> parts, String key,
+                         boolean isOwn, boolean isUpdate) {
+        this(time, kind, parts, key, isOwn, isUpdate, null);
+    }
 
     /**
      * The names are stored in the "activityFeedHidden" setting.

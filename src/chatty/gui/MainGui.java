@@ -3657,7 +3657,7 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
             }
 
             if (bitsAmount > 0 && !whisper) {
-                chan.addActivity(ActivityEntries.cheer(user, bitsAmount, text, tags, System.currentTimeMillis()), ignored);
+                chan.addActivity(ActivityEntries.cheer(user, bitsAmount, text, tags, System.currentTimeMillis(), lineId), ignored);
             }
 
             RoutingTargets routingTargets = new RoutingTargets();
@@ -4315,7 +4315,7 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
                     User user = client.getUser(channel, username);
                     AutoModMessage heldMessage = new AutoModMessage(user, message, update.getMsgId());
                     // Without user, so the result is the same as in printInfo
-                    chan.addActivity(ActivityEntries.fromModAction(data, ownAction),
+                    chan.addActivity(ActivityEntries.fromModAction(data, ownAction, heldMessage.lineId),
                             isInfoIgnored(chan, null, heldMessage));
                     if (client.settings.getBoolean("showAutoMod")) {
                         printInfo(chan, heldMessage);
@@ -4349,28 +4349,34 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
                         ignored |= isInfoIgnored(chan, null,
                                 new AutoModMessage(user, update.getMessage(), update.getMsgId()));
                     }
-                    chan.addActivity(ActivityEntries.fromModAction(data, ownAction), ignored);
+                    chan.addActivity(ActivityEntries.fromModAction(data, ownAction, infoMessage.lineId), ignored);
                 }
             }
         });
     }
 
     /**
-     * Adds a raid started by the given channel to its activity list.
+     * Outputs a raid started by the given channel and adds it to its activity
+     * list.
      *
-     * @param channel The raiding channel
+     * @param room The room of the raiding channel
      * @param toLogin The name of the raided channel
      * @param viewers The number of viewers
-     * @param chatLine The line shown in chat for it, for checking the ignore
-     * list
+     * @param text The line to show in chat
+     * @param tags The tags of the line, can be null
      */
-    public void addOutgoingRaid(String channel, String toLogin, int viewers, String chatLine) {
-        SwingUtilities.invokeLater(() -> {
-            Channel chan = channels.getExistingChannel(channel);
-            if (chan != null) {
-                chan.addActivity(ActivityEntries.outgoingRaid(toLogin, viewers, System.currentTimeMillis()),
-                        isInfoIgnored(chan, null, InfoMessage.createInfo(chatLine)));
+    public void printOutgoingRaid(Room room, String toLogin, int viewers, String text, MsgTags tags) {
+        GuiUtil.edt(() -> {
+            if (room == null || room == Room.EMPTY) {
+                printLine(text);
+                return;
             }
+            InfoMessage m = InfoMessage.createInfo(text, tags);
+            Channel chan = channels.getChannel(room);
+            boolean ignored = isInfoIgnored(chan, null, m);
+            printInfo(chan, m);
+            chan.addActivity(ActivityEntries.outgoingRaid(toLogin, viewers, System.currentTimeMillis(), m.lineId),
+                    ignored);
         });
     }
 
@@ -4419,7 +4425,7 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
     public void printAbandonedModLogInfo(ModLogInfo info) {
         boolean showActions = client.settings.getBoolean("showModActions");
         if (showActions && !info.ownAction) {
-            printInfo(info.chan, InfoMessage.createInfo(info.text));
+            printInfo(info.chan, InfoMessage.createInfo(info.text, info.lineId));
         }
     }
     

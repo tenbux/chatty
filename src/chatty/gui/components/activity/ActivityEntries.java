@@ -3,6 +3,7 @@ package chatty.gui.components.activity;
 import chatty.User;
 import chatty.gui.components.activity.ActivityEntry.Kind;
 import chatty.gui.components.activity.ActivityEntry.Part;
+import chatty.gui.components.textpane.ChatTarget;
 import chatty.gui.components.textpane.ModLogInfo;
 import chatty.gui.components.textpane.UserNotice;
 import chatty.util.StringUtil;
@@ -36,15 +37,17 @@ public class ActivityEntries {
         addInfoText(parts, notice.infoText, notice.user);
         addMessage(parts, notice.attachedMessage);
         addSourceChannel(parts, getSourceChannel(notice.tags));
-        return new ActivityEntry(getTime(notice.tags, now), kind, parts, null, false, false);
+        return new ActivityEntry(getTime(notice.tags, now), kind, parts, null, false, false,
+                new ChatTarget.Line(notice.lineId));
     }
 
     /**
      * @param data The mod action, or AutoMod hold or outcome
      * @param isOwn Whether the local user performed the action
+     * @param lineId The ID of the line in chat for it
      * @return The entry, or null
      */
-    public static ActivityEntry fromModAction(ModActionPayload data, boolean isOwn) {
+    public static ActivityEntry fromModAction(ModActionPayload data, boolean isOwn, long lineId) {
         if (data.type == ModActionPayload.Type.UNMODDED) {
             return null;
         }
@@ -64,7 +67,19 @@ public class ActivityEntries {
             addCommand(parts, shorten(data.getPseudoCommandStringNoSlash()), getTarget(data));
         }
         addSourceChannel(parts, data.getSourceChannel());
-        return new ActivityEntry(data.action.eventCreatedAt, Kind.MOD_ACTION, parts, null, isOwn, false);
+        return new ActivityEntry(data.action.eventCreatedAt, Kind.MOD_ACTION, parts, null, isOwn, false,
+                getChatTarget(data, lineId));
+    }
+
+    private static ChatTarget getChatTarget(ModActionPayload data, long lineId) {
+        if (data.action instanceof ModActionPayload.Delete delete) {
+            return new ChatTarget.Message(delete.getMsgId());
+        }
+        long time = data.action.eventCreatedAt;
+        if (data.action instanceof ModActionPayload.Ban || data.action instanceof ModActionPayload.Timeout) {
+            return new ChatTarget.Ban(lineId, getTarget(data), time);
+        }
+        return new ChatTarget.ModAction(lineId, ModLogInfo.makeCommand(data), time);
     }
 
     private static ActivityEntry fromAutoMod(ModActionPayload data, ModActionPayload.AutoModMessageUpdate update,
@@ -97,26 +112,29 @@ public class ActivityEntries {
         }
         addSourceChannel(parts, data.getSourceChannel());
         return new ActivityEntry(data.action.eventCreatedAt, Kind.AUTOMOD, parts, update.getMsgId(),
-                isOwn, outcome != null);
+                isOwn, outcome != null, new ChatTarget.HeldMessage(update.getMsgId()));
     }
 
-    public static ActivityEntry cheer(User user, int bits, String message, MsgTags tags, long now) {
+    public static ActivityEntry cheer(User user, int bits, String message, MsgTags tags, long now, long lineId) {
         List<Part> parts = new ArrayList<>();
         parts.add(user(user));
         parts.add(text(" cheered " + bits));
         addMessage(parts, message);
         addSourceChannel(parts, getSourceChannel(tags));
-        return new ActivityEntry(getTime(tags, now), Kind.CHEER, parts, null, false, false);
+        return new ActivityEntry(getTime(tags, now), Kind.CHEER, parts, null, false, false,
+                new ChatTarget.Line(lineId));
     }
 
-    public static ActivityEntry outgoingRaid(String toLogin, int viewers, long now) {
+    public static ActivityEntry outgoingRaid(String toLogin, int viewers, long now, long lineId) {
         List<Part> parts = List.of(text(String.format("Now raiding %s with %d viewers", toLogin, viewers)));
-        return new ActivityEntry(now, Kind.OUTGOING_RAID, parts, null, false, false);
+        return new ActivityEntry(now, Kind.OUTGOING_RAID, parts, null, false, false,
+                new ChatTarget.Line(lineId));
     }
 
     public static ActivityEntry suspicious(User user, SuspiciousMessagePayload data, long now) {
         List<Part> parts = List.of(user(user), text(": " + data.makeInfo()));
-        return new ActivityEntry(now, Kind.SUSPICIOUS, parts, user.getName(), false, false);
+        return new ActivityEntry(now, Kind.SUSPICIOUS, parts, user.getName(), false, false,
+                new ChatTarget.Message(data.aboutMessageId));
     }
 
     //==========================

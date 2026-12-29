@@ -2,6 +2,7 @@ package chatty.gui.components.activity;
 
 import chatty.gui.components.activity.ActivityEntry.Kind;
 import chatty.gui.components.activity.ActivityEntry.Part;
+import chatty.gui.components.textpane.ChatTarget;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
@@ -90,6 +91,16 @@ public class ActivityLogTest {
         assertTrue(add(outcome(30, "id", "held (denied)")));
 
         assertEquals(List.of("held (denied)"), texts());
+    }
+
+    @Test
+    public void test_add_outcome_keepsTarget() {
+        ChatTarget target = new ChatTarget.HeldMessage("id");
+        add(new ActivityEntry(10, Kind.AUTOMOD, parts("held"), "id", false, false, target));
+
+        add(new ActivityEntry(30, Kind.AUTOMOD, parts("denied"), "id", false, true, target));
+
+        assertEquals(target, log.getEntries(NONE_HIDDEN).get(0).target());
     }
 
     @Test

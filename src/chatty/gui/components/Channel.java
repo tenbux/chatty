@@ -14,9 +14,11 @@ import chatty.gui.components.activity.ScrollPositionKeeper;
 import chatty.gui.components.menus.ContextMenuListener;
 import chatty.gui.components.menus.TextSelectionMenu;
 import chatty.gui.components.textpane.ChannelTextPane;
+import chatty.gui.components.textpane.ChatTarget;
 import chatty.gui.components.textpane.InfoMessage;
 import chatty.gui.components.textpane.Message;
 import chatty.util.ElapsedTime;
+import chatty.util.MiscUtil;
 import chatty.util.StringUtil;
 import chatty.util.api.AccessChecker;
 import chatty.util.api.PinnedMessage;
@@ -210,6 +212,16 @@ public final class Channel extends JPanel {
     }
 
     private class ActivityListener implements ActivityPanel.Listener {
+
+        @Override
+        public boolean jumpRequested(ChatTarget target) {
+            return text.scrollTo(target, "Activity");
+        }
+
+        @Override
+        public void copyRequested(String text) {
+            MiscUtil.copyToClipboard(text);
+        }
 
         @Override
         public void nameClicked(String username) {

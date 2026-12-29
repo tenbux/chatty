@@ -3,6 +3,7 @@ package chatty.gui.components.activity;
 
 import chatty.gui.components.activity.ActivityEntry.Kind;
 import chatty.gui.components.activity.ActivityEntry.Part;
+import chatty.gui.components.textpane.ChatTarget;
 import chatty.gui.components.textpane.NoScrollCaret;
 import chatty.gui.components.textpane.WrapLabelView;
 import java.awt.BorderLayout;
@@ -34,6 +35,7 @@ import javax.swing.BoundedRangeModel;
 import javax.swing.JButton;
 import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JLabel;
+import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
@@ -44,6 +46,7 @@ import javax.swing.Timer;
 import javax.swing.text.AbstractDocument;
 import javax.swing.text.AttributeSet;
 import javax.swing.text.BadLocationException;
+import javax.swing.text.Caret;
 import javax.swing.text.DefaultCaret;
 import javax.swing.text.Element;
 import javax.swing.text.MutableAttributeSet;
@@ -68,6 +71,7 @@ public class ActivityPanel extends JPanel {
     private static final int MIN_HEIGHT = 60;
     private static final int HANDLE_HEIGHT = 4;
     private static final int UPDATE_DELAY = 100;
+    private static final int HINT_DURATION = 3000;
 
     /**
      * Laying out long non-Latin entries takes over a millisecond each, so a
@@ -91,6 +95,14 @@ public class ActivityPanel extends JPanel {
 
         void nameClicked(String username);
 
+        /**
+         * @param target the line in chat to show
+         * @return false if the line isn't in chat
+         */
+        boolean jumpRequested(ChatTarget target);
+
+        void copyRequested(String text);
+
         void hiddenKindsChanged(Set<Kind> hidden);
 
         void heightChanged(int height);
@@ -107,6 +119,8 @@ public class ActivityPanel extends JPanel {
     private final JScrollPane scroll = new JScrollPane(text,
             JScrollPane.VERTICAL_SCROLLBAR_ALWAYS, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
     private final Timer updateTimer = new Timer(UPDATE_DELAY, e -> updateIfShowing());
+    private final JLabel hint = new JLabel();
+    private final Timer hintTimer = new Timer(HINT_DURATION, e -> hint.setText(""));
 
     private Set<Kind> hiddenKinds = EnumSet.noneOf(Kind.class);
     private int panelHeight = MIN_HEIGHT;
@@ -119,6 +133,7 @@ public class ActivityPanel extends JPanel {
 
     private boolean isFollowing = true;
     private boolean isRebuilding;
+    private boolean isMouseDown;
     private int lastScrollMaximum;
     private int lastScrollExtent;
 
@@ -134,19 +149,65 @@ public class ActivityPanel extends JPanel {
         this.maxHeight = maxHeight;
 
         updateTimer.setRepeats(false);
+        hintTimer.setRepeats(false);
 
-        NoScrollCaret caret = new NoScrollCaret();
+        NoScrollCaret caret = new SelectionCaret();
         caret.setUpdatePolicy(DefaultCaret.NEVER_UPDATE);
         text.setCaret(caret);
+        // By default only shown while focused, which the text never is
+        caret.setSelectionVisible(true);
         text.setEditorKit(new WrapEditorKit());
         text.setEditable(false);
-        MouseAdapter nameMouseListener = new MouseAdapter() {
+        MouseAdapter textMouseListener = new MouseAdapter() {
+
+            /**
+             * The rows can move between the two clicks of a double click.
+             */
+            private ActivityEntry firstPressed;
+
+            @Override
+            public void mousePressed(MouseEvent e) {
+                if (isSelectButton(e)) {
+                    isMouseDown = true;
+                    if (e.getClickCount() == 1) {
+                        firstPressed = getEntry(e.getPoint());
+                    }
+                }
+                openMenu(e);
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                if (SwingUtilities.isLeftMouseButton(e)) {
+                    isMouseDown = false;
+                    if (isOutdated) {
+                        updateIfShowing();
+                    }
+                }
+                openMenu(e);
+            }
 
             @Override
             public void mouseClicked(MouseEvent e) {
+                if (!isSelectButton(e)) {
+                    return;
+                }
                 String username = getUsername(e.getPoint());
-                if (username != null && SwingUtilities.isLeftMouseButton(e)) {
+                if (username != null) {
                     listener.nameClicked(username);
+                } else if (e.getClickCount() == 2 && firstPressed != null) {
+                    // The double click also selected a word
+                    clearSelection();
+                    jumpTo(firstPressed);
+                }
+            }
+
+            private void openMenu(MouseEvent e) {
+                if (e.isPopupTrigger()) {
+                    JPopupMenu menu = createEntryMenu(e.getPoint());
+                    if (menu != null) {
+                        menu.show(text, e.getX(), e.getY());
+                    }
                 }
             }
 
@@ -157,8 +218,8 @@ public class ActivityPanel extends JPanel {
             }
 
         };
-        text.addMouseListener(nameMouseListener);
-        text.addMouseMotionListener(nameMouseListener);
+        text.addMouseListener(textMouseListener);
+        text.addMouseMotionListener(textMouseListener);
         scroll.setBorder(null);
         scroll.getVerticalScrollBar().getModel().addChangeListener(e -> scrollChanged());
 
@@ -169,8 +230,11 @@ public class ActivityPanel extends JPanel {
         add(scroll, BorderLayout.CENTER);
 
         addHierarchyListener(e -> {
-            if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && isOutdated) {
-                updateIfShowing();
+            if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0) {
+                isMouseDown = false;
+                if (isOutdated) {
+                    updateIfShowing();
+                }
             }
         });
         disableFocus(this);
@@ -191,6 +255,7 @@ public class ActivityPanel extends JPanel {
         title.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 4));
         JPanel header = new JPanel(new BorderLayout());
         header.add(title, BorderLayout.WEST);
+        header.add(hint, BorderLayout.CENTER);
         header.add(buttons, BorderLayout.EAST);
         return header;
     }
@@ -213,6 +278,52 @@ public class ActivityPanel extends JPanel {
         }
         disableFocus(menu);
         return menu;
+    }
+
+    /**
+     * @param point the location in the text the menu is for
+     * @return the menu, or null if there is nothing it could be used for
+     */
+    JPopupMenu createEntryMenu(Point point) {
+        ActivityEntry entry = getEntry(point);
+        String selected = text.getSelectedText();
+        if (entry == null && selected == null) {
+            return null;
+        }
+        JPopupMenu menu = new JPopupMenu();
+        if (selected != null) {
+            addMenuItem(menu, "Copy", () -> listener.copyRequested(selected));
+        } else {
+            addMenuItem(menu, "Copy line", () -> listener.copyRequested(formatTime(entry) + entry.text()));
+        }
+        if (entry != null) {
+            addMenuItem(menu, "Go to message", () -> jumpTo(entry));
+        }
+        disableFocus(menu);
+        return menu;
+    }
+
+    private static void addMenuItem(JPopupMenu menu, String label, Runnable action) {
+        JMenuItem item = new JMenuItem(label);
+        item.addActionListener(e -> action.run());
+        menu.add(item);
+    }
+
+    private void jumpTo(ActivityEntry entry) {
+        boolean isFound = entry.target() != null && listener.jumpRequested(entry.target());
+        hint.setText(isFound ? "" : "No longer in chat");
+        hintTimer.restart();
+    }
+
+    private void clearSelection() {
+        text.getCaret().setDot(text.getCaret().getDot());
+    }
+
+    /**
+     * On macOS, Ctrl and the left button open the context menu.
+     */
+    private static boolean isSelectButton(MouseEvent e) {
+        return SwingUtilities.isLeftMouseButton(e) && !e.isControlDown() && !e.isPopupTrigger();
     }
 
     private JPanel createHandle() {
@@ -308,6 +419,7 @@ public class ActivityPanel extends JPanel {
      */
     public void cleanUp() {
         updateTimer.stop();
+        hintTimer.stop();
     }
 
     @Override
@@ -320,7 +432,8 @@ public class ActivityPanel extends JPanel {
     }
 
     private void updateIfShowing() {
-        if (isShowing()) {
+        // Moving the text would change what is being selected
+        if (isShowing() && !isMouseDown) {
             rebuild();
         }
     }
@@ -341,9 +454,14 @@ public class ActivityPanel extends JPanel {
         int firstVisible = getFirstVisibleIndex();
         int firstVisibleOffset = text.getVisibleRect().y - getEntryY(firstVisible);
 
+        Caret caret = text.getCaret();
+        TextPosition selectionStart = getTextPosition(caret.getMark());
+        TextPosition selectionEnd = getTextPosition(caret.getDot());
+
         isRebuilding = true;
         try {
             changeText(entries);
+            restoreSelection(selectionStart, selectionEnd);
             scroll.validate();
             if (isFollowing) {
                 scrollToBottom();
@@ -366,6 +484,47 @@ public class ActivityPanel extends JPanel {
         if (!isComplete) {
             entriesChanged();
         }
+    }
+
+    /**
+     * @param offset in the text of the entry
+     */
+    private record TextPosition(ActivityEntry entry, int offset) {
+    }
+
+    private TextPosition getTextPosition(int offset) {
+        Element root = text.getDocument().getDefaultRootElement();
+        int index = root.getElementIndex(offset);
+        return index < shownEntries.size()
+                ? new TextPosition(shownEntries.get(index), offset - root.getElement(index).getStartOffset())
+                : null;
+    }
+
+    private void restoreSelection(TextPosition start, TextPosition end) {
+        if (start == null || end == null || start.equals(end)) {
+            return;
+        }
+        int startOffset = getOffset(start);
+        int endOffset = getOffset(end);
+        if (startOffset == -1 || endOffset == -1) {
+            clearSelection();
+        } else {
+            text.getCaret().setDot(startOffset);
+            text.getCaret().moveDot(endOffset);
+        }
+    }
+
+    /**
+     * @return the offset in the document, or -1 if the entry isn't shown
+     */
+    private int getOffset(TextPosition position) {
+        for (int i = 0; i < shownEntries.size(); i++) {
+            if (isSameEntry(shownEntries.get(i), position.entry())) {
+                Element paragraph = text.getDocument().getDefaultRootElement().getElement(i);
+                return Math.min(paragraph.getStartOffset() + position.offset(), paragraph.getEndOffset() - 1);
+            }
+        }
+        return -1;
     }
 
     /**
@@ -450,7 +609,7 @@ public class ActivityPanel extends JPanel {
         for (int i = 0; i < added.size(); i++) {
             ActivityEntry entry = added.get(i);
             int offset = doc.getDefaultRootElement().getElement(index + i).getStartOffset();
-            String time = TIME_FORMAT.format(Instant.ofEpochMilli(entry.time())) + " ";
+            String time = formatTime(entry);
             doc.insertString(offset, time, regular);
             offset += time.length();
             for (Part part : entry.parts()) {
@@ -459,6 +618,10 @@ public class ActivityPanel extends JPanel {
                 offset += partText.length();
             }
         }
+    }
+
+    private static String formatTime(ActivityEntry entry) {
+        return TIME_FORMAT.format(Instant.ofEpochMilli(entry.time())) + " ";
     }
 
     private MutableAttributeSet createRegularAttributes() {
@@ -559,6 +722,25 @@ public class ActivityPanel extends JPanel {
     }
 
     /**
+     * The entry at the given point, or null if the point is below the last one.
+     */
+    private ActivityEntry getEntry(Point point) {
+        Element root = text.getDocument().getDefaultRootElement();
+        int index = root.getElementIndex(text.viewToModel2D(point));
+        if (index >= shownEntries.size()) {
+            return null;
+        }
+        try {
+            Rectangle2D end = text.modelToView2D(root.getElement(index).getEndOffset() - 1);
+            return end != null && point.y <= end.getMaxY() ? shownEntries.get(index) : null;
+        }
+        catch (BadLocationException ex) {
+            LOGGER.warning("Failed to find activity entry: " + ex);
+            return null;
+        }
+    }
+
+    /**
      * The username at the given point, or null if there is no name directly at
      * that point.
      */
@@ -595,6 +777,34 @@ public class ActivityPanel extends JPanel {
             LOGGER.warning("Failed to find activity text: " + ex);
             return false;
         }
+    }
+
+    /**
+     * Keeps the selection when the context menu is opened.
+     */
+    private static class SelectionCaret extends NoScrollCaret {
+
+        @Override
+        public void mousePressed(MouseEvent e) {
+            if (isSelectButton(e)) {
+                super.mousePressed(e);
+            }
+        }
+
+        @Override
+        public void mouseDragged(MouseEvent e) {
+            if (isSelectButton(e)) {
+                super.mouseDragged(e);
+            }
+        }
+
+        @Override
+        public void mouseClicked(MouseEvent e) {
+            if (isSelectButton(e)) {
+                super.mouseClicked(e);
+            }
+        }
+
     }
 
     /**
