@@ -3551,6 +3551,18 @@ public class TwitchClient {
         }
     }
     
+    /**
+     * Run the given check after a short delay. If another check for the same
+     * stream is queued before then, only the latest one is run.
+     *
+     * @param owner Checks are only merged with others from the same owner
+     * @param stream The stream the check is for
+     * @param check What to run, not run in the EDT
+     */
+    static void queueEventSubCheck(Object owner, String stream, Runnable check) {
+        BatchAction.queue(List.of(owner, stream), 100, false, true, check);
+    }
+
     private class Messages implements TwitchConnection.ConnectionListener {
         
         private void checkEventSubListen(User user) {
@@ -3563,7 +3575,7 @@ public class TwitchClient {
             Debugging.println("es", "Check %s (mod: %s)", user.getChannel(), user.hasChannelModeratorRights());
             
             // Mainly for listen/unlisten message held
-            BatchAction.queue(eventSub, 100, false, true, () -> checkEventSubListenInternal(user));
+            queueEventSubCheck(eventSub, user.getStream(), () -> checkEventSubListenInternal(user));
         }
         
         private void checkEventSubListenInternal(User user) {
