@@ -26,6 +26,7 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.*;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
@@ -1025,73 +1026,99 @@ public class Helper {
         return parameters;
     }
     
-    private static final Map<UserNotice, javax.swing.Timer> pointsMerge = new HashMap<>();
+    /**
+     * How long a points notice waits for its counterpart from the other source,
+     * in milliseconds.
+     */
+    private static final int POINTS_MERGE_WAIT = 1000;
+    
+    /**
+     * Notices waiting for their counterpart, oldest first.
+     */
+    private static final Map<UserNotice, javax.swing.Timer> pointsMerge = new LinkedHashMap<>();
     
     /**
      * Must be run in EDT.
      * 
-     * If a UserNotice with the same Reward ID (in tags) has already been added
-     * for merge it will perform the merge and output the message, otherwise it
-     * will store the given one for merging and start a backup timer to output
-     * it if no merge will occur in the given time.
+     * Combines the notices for the same redemption from chat and from the
+     * Twitch API or web feed, and outputs the result. A notice without a
+     * counterpart is output on its own after waiting for a short time.
      *
      * @param newNotice
      * @param g 
      */
     public static void pointsMerge(UserNotice newNotice, MainGui g) {
+        pointsMerge(newNotice, POINTS_MERGE_WAIT, g::printUsernotice);
+    }
+    
+    /**
+     * Must be run in EDT.
+     * 
+     * @param newNotice
+     * @param waitMillis How long to wait for the counterpart
+     * @param output Receives the notice to output
+     * @see #pointsMerge(UserNotice, MainGui)
+     */
+    static void pointsMerge(UserNotice newNotice, int waitMillis, Consumer<UserNotice> output) {
         UserNotice result = findPointsMerge(newNotice);
         if (result == null) {
-            javax.swing.Timer timer = new javax.swing.Timer(1000, e -> {
+            javax.swing.Timer timer = new javax.swing.Timer(waitMillis, e -> {
                 pointsMerge.remove(newNotice);
                 UserNotice m = new UserNotice(newNotice.type, newNotice.user, newNotice.infoText, newNotice.attachedMessage, newNotice.tags);
                 m.objectId = newNotice.objectId;
-                g.printUsernotice(m);
+                output.accept(m);
             });
             timer.setRepeats(false);
             pointsMerge.put(newNotice, timer);
             timer.start();
         }
         else {
-            UserNotice m = new UserNotice(result.type, result.user, result.infoText, result.attachedMessage, result.tags);
-            m.objectId = result.objectId;
-            g.printUsernotice(m);
+            output.accept(result);
         }
     }
     
     /**
-     * Finds the Points UserNotice that has already been received from PubSub or
-     * IRC and merges it accordingly. Stops the timer that would have output the
-     * found UserNotice.
+     * Finds the oldest waiting notice that belongs to the given one and merges
+     * them. Stops the timer that would have output the found notice.
      * 
      * @param newNotice
      * @return The merged UserNotice, or null if none could be found
      */
     private static UserNotice findPointsMerge(UserNotice newNotice) {
         UserNotice found = null;
-        for (Map.Entry<UserNotice, javax.swing.Timer> entry : pointsMerge.entrySet()) {
-            UserNotice stored = entry.getKey();
-            // Attached messages seem to be trimmed depending on source
-            if (stored.tags.getCustomRewardId() != null
-                    && stored.tags.getCustomRewardId().equals(newNotice.tags.getCustomRewardId())) {
+        for (UserNotice stored : pointsMerge.keySet()) {
+            if (isPointsCounterpart(stored, newNotice)) {
                 found = stored;
-                entry.getValue().stop();
+                break;
             }
         }
-        if (found != null) {
-            pointsMerge.remove(found);
-            UserNotice fromEventSub = found.tags.isFromEventSub() ? found : newNotice;
-            UserNotice fromIrc = found.tags.isFromEventSub() ? newNotice : found;
-            // Use irc msg, since that would also have the emote tags
-            UserNotice result = new UserNotice(
-                    fromEventSub.type,
-                    fromEventSub.user,
-                    fromEventSub.infoText,
-                    fromIrc.attachedMessage,
-                    MsgTags.merge(found.tags, newNotice.tags));
-            result.objectId = fromEventSub.objectId;
-            return result;
+        if (found == null) {
+            return null;
         }
-        return null;
+        pointsMerge.remove(found).stop();
+        UserNotice fromEventSub = found.tags.isFromEventSub() ? found : newNotice;
+        UserNotice fromIrc = found.tags.isFromEventSub() ? newNotice : found;
+        // Use irc msg, since that would also have the emote tags
+        UserNotice result = new UserNotice(
+                fromEventSub.type,
+                fromEventSub.user,
+                fromEventSub.infoText,
+                fromIrc.attachedMessage,
+                MsgTags.merge(found.tags, newNotice.tags));
+        result.objectId = fromEventSub.objectId;
+        return result;
+    }
+    
+    /**
+     * The message isn't compared, since it seems to be trimmed depending on the
+     * source.
+     */
+    private static boolean isPointsCounterpart(UserNotice a, UserNotice b) {
+        return a.tags.getCustomRewardId() != null
+                && a.tags.getCustomRewardId().equals(b.tags.getCustomRewardId())
+                && a.tags.isFromEventSub() != b.tags.isFromEventSub()
+                && a.user.getName().equals(b.user.getName())
+                && a.user.getChannel().equals(b.user.getChannel());
     }
     
     public static void setDefaultTimezone(String input) {
