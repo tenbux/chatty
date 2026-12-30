@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Chatty Mod View",
-  "description": "Tells Chatty on this computer when the next ad is due, based on your open Twitch mod view tabs.",
-  "version": "1.0",
+  "description": "Shows the next ad from your open Twitch mod view tabs in Chatty on this computer, and snoozes it when you click Snooze there.",
+  "version": "1.1",
   "minimum_chrome_version": "116",
   "permissions": ["scripting", "storage", "alarms"],
   "host_permissions": ["https://www.twitch.tv/*"],

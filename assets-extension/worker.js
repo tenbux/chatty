@@ -1,6 +1,7 @@
 import {
     getAdTimes, getChannel, getReadInterval, isValidChannel, newest, READ_INTERVAL_NEAR_AD, toTabMessage, withTimeout
 } from './logic.js';
+import {pressSnooze} from './presser.js';
 import {readPage} from './reader.js';
 
 const ADDRESS = 'ws://127.0.0.1:41325';
@@ -11,6 +12,9 @@ const CHECK_INTERVAL = 5000;
 const READ_TIMEOUT = 5000;
 const PING_INTERVAL = 20000;
 const SECOND_READ_DELAY = 1000;
+const PRESS_DEADLINE = 3000;
+const PRESS_TIMEOUT = 5000;
+const READS_AFTER_PRESS = 10;
 
 let socket = null;
 let isPaired = false;
@@ -23,6 +27,8 @@ const unanswered = new Map();
 // Tabs that couldn't be read, for example because they crashed or show an error
 const failed = new Set();
 let opening = Promise.resolve();
+// Snooze requests of the current connection, so that none is done twice
+let requests = new Set();
 
 function setStatus(status) {
     chrome.storage.session.set({status});
@@ -64,6 +70,7 @@ function onMessage(message) {
     if (message.type === 'welcome') {
         isPaired = true;
         channels = new Map();
+        requests = new Set();
         setStatus('connected');
         timers = [
             setInterval(check, CHECK_INTERVAL),
@@ -76,6 +83,12 @@ function onMessage(message) {
         // One after the other, so that asking twice doesn't open two tabs
         opening = opening.then(() => openModView(message.channel))
                 .catch(error => console.warn('Opening mod view failed:', error));
+    }
+    else if (message.type === 'snooze' && isPaired && isValidChannel(message.channel)
+            && typeof message.alert === 'string' && Number.isInteger(message.request)
+            && !requests.has(message.request)) {
+        requests.add(message.request);
+        snooze(message);
     }
 }
 
@@ -124,11 +137,11 @@ async function check() {
     }
     for (const [channel, channelTabs] of tabs) {
         if (!channels.has(channel)) {
-            channels.set(channel, {isReading: false, nextRead: 0, adTimes: getAdTimes(), alertId: null, alertTab: null});
+            channels.set(channel, {reading: null, nextRead: 0, adTimes: getAdTimes(), alertId: null, alertTab: null});
         }
         const state = channels.get(channel);
-        if (!state.isReading && Date.now() >= state.nextRead) {
-            readChannel(channel, channelTabs, state);
+        if (!state.reading && Date.now() >= state.nextRead) {
+            startReading(channel, channelTabs, state);
         }
     }
 }
@@ -138,16 +151,18 @@ async function check() {
  */
 async function readNow(channel, state, isSecondRead) {
     const tabs = (await getModViewTabs()).get(channel);
-    if (tabs && isPaired && channels.get(channel) === state && !state.isReading) {
-        await readChannel(channel, tabs, state, isSecondRead);
+    if (tabs && isPaired && channels.get(channel) === state && !state.reading) {
+        startReading(channel, tabs, state, isSecondRead);
     }
 }
 
+function startReading(channel, tabs, state, isSecondRead) {
+    state.reading = readChannel(channel, tabs, state, isSecondRead).finally(() => state.reading = null);
+}
+
 async function readChannel(channel, tabs, state, isSecondRead) {
-    state.isReading = true;
     const started = Date.now();
     const raw = newest(await Promise.all(tabs.map(readTab)));
-    state.isReading = false;
     // The tab or connection can be gone by now
     if (channels.get(channel) !== state) {
         return;
@@ -174,6 +189,66 @@ async function readChannel(channel, tabs, state, isSecondRead) {
     state.nextRead = started - CHECK_INTERVAL / 2
             + (isLoading ? CHECK_INTERVAL
                 : state.alertId !== null ? READ_INTERVAL_NEAR_AD : getReadInterval(state.adTimes, started));
+}
+
+async function snooze({channel, alert, request}) {
+    const connectionRequests = requests;
+    const state = channels.get(channel);
+    let result;
+    try {
+        // Otherwise the tab would count as not answering
+        await withTimeout(Promise.resolve(state?.reading), READ_TIMEOUT);
+        const tab = await getAlertTab(channel, alert);
+        // Whoever asked is gone if the connection changed
+        result = tab && isPaired && requests === connectionRequests ? await press(tab, channel, alert) : 'unavailable';
+    }
+    catch (error) {
+        console.warn('Finding the tab to snooze in failed:', error);
+        result = 'unavailable';
+    }
+    if (!isPaired || requests !== connectionRequests) {
+        return;
+    }
+    send({type: 'snooze', channel, request, result});
+    if (result !== 'unavailable') {
+        for (let i = 1; i <= READS_AFTER_PRESS; i++) {
+            setTimeout(readNow, i * 1000, channel, state);
+        }
+    }
+}
+
+/**
+ * @returns {?object} The tab that shows the alert, or null if it isn't the
+ * current one or the tab wouldn't answer
+ */
+async function getAlertTab(channel, alert) {
+    const tabs = (await getModViewTabs()).get(channel) ?? [];
+    const state = channels.get(channel);
+    if (state?.alertId !== alert) {
+        return null;
+    }
+    return tabs.find(tab => tab.id === state.alertTab && !tab.discarded && !unanswered.has(tab.id)) ?? null;
+}
+
+/**
+ * Presses the button at most once. It isn't tried again without an answer,
+ * since it may have been pressed.
+ */
+async function press(tab, channel, alert) {
+    try {
+        const results = await withTimeout(chrome.scripting.executeScript({
+            target: {tabId: tab.id},
+            world: 'MAIN',
+            injectImmediately: true,
+            func: pressSnooze,
+            args: [channel, alert, Date.now() + PRESS_DEADLINE]
+        }), PRESS_TIMEOUT);
+        return results?.[0]?.result ?? 'unknown';
+    }
+    catch (error) {
+        console.warn('Pressing Snooze failed:', error);
+        return 'unknown';
+    }
 }
 
 async function readTab(tab) {

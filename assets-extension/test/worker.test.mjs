@@ -167,3 +167,159 @@ test('read_alertWithoutKnownTime_readsEvery5s', async t => {
     await pass(t, 20);
     assert.equal(reads, 6, 'at the start, 1 second later, then every 5 seconds');
 });
+
+const isPress = script => script.func.name === 'pressSnooze';
+const sentResults = () => sent.filter(message => message.type === 'snooze');
+
+/**
+ * Starts with an alert that was already sent to Chatty.
+ *
+ * @returns {object} The scripts that were run to press the button, and how
+ * often the page was read
+ */
+async function startWithAlert(t, {tabs = [tab(1)], read = () => page(alert(3)), press = () => [{result: 'pressed'}]} = {}) {
+    const calls = {presses: [], reads: 0};
+    await start(t, tabs, async (tabId, script) => {
+        if (isPress(script)) {
+            calls.presses.push({tabId, args: script.args, world: script.world});
+            return press();
+        }
+        calls.reads++;
+        return read(tabId);
+    });
+    await pass(t, 1);
+    return calls;
+}
+
+async function snooze(more) {
+    receive({type: 'snooze', channel: 'example', alert: 'alert-1', request: 7, ...more});
+    await settle();
+}
+
+const result = result => [{type: 'snooze', channel: 'example', request: 7, result}];
+
+test('snooze_twoTabs_usesTheOneWithTheAlert', async t => {
+    const calls = await startWithAlert(t, {
+        tabs: [tab(1), tab(2), tab(3)],
+        read: tabId => page(tabId === 2 ? alert(3) : null, {page: tabId === 2 ? 5 : 1})
+    });
+    await snooze();
+    assert.deepEqual(calls.presses,
+            [{tabId: 2, args: ['example', 'alert-1', Date.now() + 3000], world: 'MAIN'}]);
+    assert.deepEqual(sentResults(), result('pressed'));
+});
+
+test('snooze_otherAlert_answersUnavailable', async t => {
+    const calls = await startWithAlert(t);
+    await snooze({alert: 'alert-0'});
+    assert.deepEqual([calls.presses, sentResults()], [[], result('unavailable')]);
+});
+
+test('snooze_unknownChannel_answersUnavailable', async t => {
+    const calls = await startWithAlert(t);
+    await snooze({channel: 'other'});
+    assert.deepEqual([calls.presses, sentResults()], [[], [{...result('unavailable')[0], channel: 'other'}]]);
+});
+
+test('snooze_tabGoneOrUnloaded_answersUnavailable', async t => {
+    const calls = await startWithAlert(t);
+    browser.tabs = [tab(1, {discarded: true})];
+    await snooze();
+    browser.tabs = [tab(2)];
+    await snooze({request: 8});
+    assert.deepEqual(calls.presses, []);
+    assert.deepEqual(sentResults().map(message => message.result), ['unavailable', 'unavailable']);
+});
+
+test('snooze_unansweredTab_answersUnavailable', async t => {
+    let read = () => page(alert(3));
+    const calls = await startWithAlert(t, {read: () => read()});
+    read = never;
+    await pass(t, 10);
+    await snooze();
+    await pass(t, 5);
+    assert.deepEqual([calls.presses, sentResults()], [[], result('unavailable')]);
+});
+
+test('snooze_whileReading_waitsForIt', async t => {
+    let finish;
+    let read = () => page(alert(3));
+    const calls = await startWithAlert(t, {read: () => read()});
+    read = () => new Promise(resolve => finish = resolve);
+    while (!finish) {
+        await pass(t, 1);
+    }
+    await snooze();
+    assert.deepEqual([calls.presses, sentResults()], [[], []]);
+    finish(page(alert(3)));
+    await settle();
+    assert.equal(calls.presses.length, 1);
+    assert.deepEqual(sentResults(), result('pressed'));
+});
+
+test('snooze_noAnswer_answersUnknownAndDoesNotRetry', async t => {
+    const calls = await startWithAlert(t, {press: never});
+    await snooze();
+    await pass(t, 4);
+    assert.deepEqual(sentResults(), []);
+    await pass(t, 20);
+    assert.equal(calls.presses.length, 1);
+    assert.deepEqual(sentResults(), result('unknown'));
+});
+
+test('snooze_scriptFailsOrReturnsNothing_answersUnknown', async t => {
+    let press = fail;
+    const calls = await startWithAlert(t, {press: () => press()});
+    await snooze();
+    press = () => [{}];
+    await snooze({request: 8});
+    assert.equal(calls.presses.length, 2);
+    assert.deepEqual(sentResults().map(message => message.result), ['unknown', 'unknown']);
+});
+
+test('snooze_sameRequestTwice_pressesOnce', async t => {
+    const calls = await startWithAlert(t);
+    await snooze();
+    await snooze();
+    assert.equal(calls.presses.length, 1);
+    assert.deepEqual(sentResults(), result('pressed'));
+});
+
+test('snooze_invalidMessage_isIgnored', async t => {
+    const calls = await startWithAlert(t);
+    for (const more of [{channel: 'a/b'}, {channel: undefined}, {alert: undefined}, {alert: 1},
+        {request: undefined}, {request: '7'}, {request: 1.5}]) {
+        await snooze(more);
+    }
+    assert.deepEqual([calls.presses, sentResults()], [[], []]);
+});
+
+test('snooze_connectionReplacedMeanwhile_doesNotAnswerTheNewOne', async t => {
+    let finish;
+    await startWithAlert(t, {press: () => new Promise(resolve => finish = resolve)});
+    await snooze();
+    receive({type: 'welcome'});
+    finish([{result: 'pressed'}]);
+    await settle();
+    assert.deepEqual(sentResults(), []);
+});
+
+test('snooze_pressed_readsEverySecond', async t => {
+    const calls = await startWithAlert(t);
+    await snooze();
+    const before = calls.reads;
+    await pass(t, 10);
+    assert.ok(calls.reads - before >= 10, 'read ' + (calls.reads - before) + ' times');
+    const after = calls.reads;
+    await pass(t, 20);
+    assert.equal(calls.reads - after, 4, 'every 5 seconds again');
+});
+
+test('snooze_unavailable_doesNotReadMore', async t => {
+    const calls = await startWithAlert(t, {press: () => [{result: 'unavailable'}]});
+    await snooze();
+    const before = calls.reads;
+    await pass(t, 3);
+    assert.ok(calls.reads - before <= 1);
+    assert.deepEqual(sentResults(), result('unavailable'));
+});
