@@ -25,7 +25,9 @@ What it does
 * Reads the ad schedule from open mod view tabs every 20 seconds, and every 5
   seconds around an ad. It doesn't click or change anything on the page.
 * Sends the schedule to Chatty on the same computer (`127.0.0.1:41325`).
-* Opens mod view in a background tab when Chatty asks for it.
+* Opens mod view in a background tab when Chatty asks for it. If there already
+  is a tab for that channel that is unloaded, crashed or not responding, it is
+  reloaded instead.
 
 It doesn't read or send cookies, logins or chat messages.
 

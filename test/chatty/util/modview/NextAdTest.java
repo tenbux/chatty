@@ -161,6 +161,20 @@ public class NextAdTest {
     }
 
     @Test
+    public void test_update_bothNewAndUpdateMissesData_usesLoaded() {
+        AdSchedule loaded = new AdSchedule(null, schedule(NOW + 5 * MINUTE).ads(), 2, 3, null);
+        update(loaded, new AdSchedule("Reminder", null, null, null, null), NOW);
+        assertTime("Ad 9:05 PM (in 5 min)", NOW);
+        assertEquals("120 seconds long, 2 of 3 snoozes left", display(NOW).tooltip());
+    }
+
+    @Test
+    public void test_update_bothNewAndUpdateClears_showsNothing() {
+        update(schedule(NOW + 5 * MINUTE), new AdSchedule("ClearSchedule", null, null, null, null), NOW);
+        assertEquals(Kind.NONE, display(NOW).kind());
+    }
+
+    @Test
     public void test_update_emptyAdsOrClear_showsNothing() {
         update(schedule(NOW + 5 * MINUTE), null, NOW);
         update(schedule(NOW + 5 * MINUTE), new AdSchedule("Other", List.of(), null, null, null), NOW);

@@ -14,8 +14,11 @@ let isPaired = false;
 let timers = [];
 // Channels with a mod view tab since the connection was made
 let channels = new Map();
-// Tabs that haven't answered yet, a frozen one only does once it is used again
-const unanswered = new Set();
+// When each tab that hasn't answered yet was asked, a frozen one only answers
+// once it is used again
+const unanswered = new Map();
+// Tabs that couldn't be read, for example because they crashed or show an error
+const failed = new Set();
 let opening = Promise.resolve();
 
 function setStatus(status) {
@@ -94,11 +97,13 @@ async function getModViewTabs() {
 
 async function openModView(channel) {
     const [tab] = (await getModViewTabs()).get(channel) ?? [];
+    const isStuck = tab && (Date.now() - unanswered.get(tab.id) >= READ_TIMEOUT
+            || (failed.has(tab.id) && tab.status !== 'loading'));
     if (!tab) {
         await chrome.tabs.create({url: 'https://www.twitch.tv/moderator/' + channel, active: false});
     }
-    else if (tab.discarded) {
-        // Restored tabs can stay unloaded until they are looked at
+    else if (tab.discarded || isStuck) {
+        // Otherwise it can stay like this until it is looked at
         await chrome.tabs.reload(tab.id);
     }
 }
@@ -148,7 +153,7 @@ async function readTab(tab) {
     if (tab.discarded || unanswered.has(tab.id)) {
         return null;
     }
-    unanswered.add(tab.id);
+    unanswered.set(tab.id, Date.now());
     try {
         if (tab.autoDiscardable) {
             await chrome.tabs.update(tab.id, {autoDiscardable: false});
@@ -160,11 +165,13 @@ async function readTab(tab) {
             func: readPage
         }).finally(() => unanswered.delete(tab.id));
         const results = await withTimeout(reading, READ_TIMEOUT);
+        failed.delete(tab.id);
         return results?.[0]?.result ?? null;
     }
     catch (error) {
         // Normal while a tab is being closed or loaded
         unanswered.delete(tab.id);
+        failed.add(tab.id);
         console.debug('Reading mod view failed:', error);
         return null;
     }
@@ -172,12 +179,14 @@ async function readTab(tab) {
 
 chrome.tabs.onRemoved.addListener(tabId => {
     unanswered.delete(tabId);
+    failed.delete(tabId);
     check();
 });
 chrome.tabs.onUpdated.addListener((tabId, change) => {
     if (change.status === 'loading') {
-        // A crashed page never answers, but the reloaded one does
+        // The new page can answer even if the old one never did
         unanswered.delete(tabId);
+        failed.delete(tabId);
     }
     if (change.status || change.url) {
         check();

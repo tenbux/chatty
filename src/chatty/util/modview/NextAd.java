@@ -83,20 +83,17 @@ public class NextAd {
         updateAccess(message.access(), now);
 
         // The page keeps both copies, but only refreshes one of them, so the
-        // one that changed last is the current one
+        // one that changed last is the current one. If both are new, the update
+        // goes last, since it can leave out what only the loaded one has.
         boolean isLoadedNew = message.loaded() != null && !Objects.equals(message.loaded(), loaded);
         boolean isUpdateNew = message.update() != null && !Objects.equals(message.update(), update);
         if (isLoadedNew) {
             loaded = message.loaded();
+            apply(loaded);
         }
         if (isUpdateNew) {
             update = message.update();
-        }
-        if (isUpdateNew) {
             apply(update);
-        }
-        else if (isLoadedNew) {
-            apply(loaded);
         }
     }
 
