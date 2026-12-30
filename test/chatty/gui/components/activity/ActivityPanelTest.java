@@ -145,8 +145,10 @@ public class ActivityPanelTest {
                 log.add(new ActivityEntry(i, Kind.NOTICE, List.of(new Part("User" + i, "user" + i),
                         new Part(" " + text, null)), null, false, false), false, true);
             }
+            // The first one is slower, probably because classes and fonts still have to be loaded
+            panel.rebuild();
             long longest = 0;
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < 5; i++) {
                 long start = System.nanoTime();
                 panel.rebuild();
                 long time = (System.nanoTime() - start) / 1_000_000;
