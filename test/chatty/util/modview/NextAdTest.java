@@ -127,7 +127,7 @@ public class NextAdTest {
     @Test
     public void test_closedOrDisconnected_showsButton() {
         update(schedule(NOW + 30 * MINUTE), null, NOW);
-        ad.update(new ModViewMessage(ModViewMessage.Type.CLOSED, "example", 0, null, null, null, null), NOW);
+        ad.update(new ModViewMessage(ModViewMessage.Type.CLOSED, "example", 0, null, null, null, null, null, 0, null), NOW);
         assertEquals(Kind.OPEN_BUTTON, display(NOW).kind());
         update(schedule(NOW + 30 * MINUTE), null, NOW);
         assertEquals("same content counts again", Kind.TIME, display(NOW).kind());
@@ -279,7 +279,8 @@ public class NextAdTest {
     }
 
     static ModViewMessage tab(long page, Boolean access, AdSchedule loaded, AdSchedule update) {
-        return new ModViewMessage(ModViewMessage.Type.TAB, "example", page, access, loaded, update, null);
+        return new ModViewMessage(ModViewMessage.Type.TAB, "example", page, access, loaded, update,
+                null, null, 0, null);
     }
 
     private static AdSchedule schedule(long at) {

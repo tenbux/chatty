@@ -83,6 +83,54 @@ public class ModViewMessageTest {
     }
 
     @Test
+    public void test_decode_alert_readsEverything() {
+        assertEquals(new AdAlert("a-1", 2, 3, true),
+                alert("{\"id\":\"a-1\",\"left\":2,\"max\":3,\"enabled\":true}"));
+        assertEquals(new AdAlert("a-1", null, null, false), alert("{\"id\":\"a-1\"}"));
+        assertEquals(new AdAlert("a-1", null, null, false),
+                alert("{\"id\":\"a-1\",\"left\":\"2\",\"max\":-1,\"enabled\":\"true\"}"));
+        assertEquals(100, alert("{\"id\":\"" + "a".repeat(100) + "\"}").id().length());
+    }
+
+    @Test
+    public void test_decode_alertMissingOrInvalid_isNone() {
+        assertNull(ModViewMessage.decode(tab("\"access\":true")).alert());
+        for (String alert : new String[]{"null", "5", "[]", "{}", "{\"id\":5}", "{\"id\":\"\"}",
+            "{\"id\":\"" + "a".repeat(101) + "\"}"}) {
+            assertNull(alert, alert(alert));
+        }
+    }
+
+    @Test
+    public void test_decode_snoozeResult() {
+        ModViewMessage m = ModViewMessage.decode(snooze("7", "\"pressed\""));
+        assertEquals(ModViewMessage.Type.SNOOZE, m.type());
+        assertEquals("example", m.channel());
+        assertEquals(7, m.request());
+        assertEquals(ModViewMessage.SnoozeResult.PRESSED, m.result());
+        assertEquals(ModViewMessage.SnoozeResult.UNAVAILABLE,
+                ModViewMessage.decode(snooze("7", "\"unavailable\"")).result());
+        assertEquals(ModViewMessage.SnoozeResult.UNKNOWN,
+                ModViewMessage.decode(snooze("7", "\"unknown\"")).result());
+    }
+
+    @Test
+    public void test_decode_snoozeInvalid_givesNull() {
+        assertNull(ModViewMessage.decode(snooze("7", "\"done\"")));
+        assertNull(ModViewMessage.decode(snooze("7", "null")));
+        assertNull(ModViewMessage.decode(snooze("\"7\"", "\"pressed\"")));
+        assertNull(ModViewMessage.decode(snooze("7", "\"pressed\"").replace("example", "a/b")));
+    }
+
+    private static AdAlert alert(String alert) {
+        return ModViewMessage.decode(tab("\"alert\":" + alert)).alert();
+    }
+
+    private static String snooze(String request, String result) {
+        return "{\"type\":\"snooze\",\"channel\":\"example\",\"request\":" + request + ",\"result\":" + result + "}";
+    }
+
+    @Test
     public void test_toString_hasNoCode() {
         assertFalse(ModViewMessage.decode("{\"type\":\"hello\",\"version\":1,\"code\":\"abc\"}")
                 .toString().contains("abc"));

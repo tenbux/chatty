@@ -21,14 +21,28 @@ import org.json.simple.parser.ParseException;
  * @param access Whether the user may see the ad schedule, or null if unknown
  * @param loaded The schedule from when the page was loaded, or null
  * @param update The last schedule update the page received, or null
+ * @param alert Twitch's alert for the upcoming ad, or null if none is shown
  * @param code The pairing code, only for HELLO
+ * @param request The number of the snooze request, only for SNOOZE
+ * @param result What became of the snooze request, only for SNOOZE
  */
 public record ModViewMessage(Type type, String channel, long page, Boolean access,
-        AdSchedule loaded, AdSchedule update, String code) {
+        AdSchedule loaded, AdSchedule update, AdAlert alert,
+        String code, int request, SnoozeResult result) {
 
-    public enum Type { HELLO, TAB, CLOSED, PING }
+    public enum Type { HELLO, TAB, CLOSED, PING, SNOOZE }
+
+    public enum SnoozeResult {
+        /** The button was pressed, which doesn't mean yet that it worked. */
+        PRESSED,
+        /** The button was certainly not pressed. */
+        UNAVAILABLE,
+        /** The tab didn't answer. */
+        UNKNOWN
+    }
 
     private static final int VERSION = 1;
+    private static final int MAX_ALERT_ID_LENGTH = 100;
     private static final Pattern CHANNEL = Pattern.compile("[a-z0-9_]{1,25}");
 
     /**
@@ -52,17 +66,19 @@ public record ModViewMessage(Type type, String channel, long page, Boolean acces
         String channel = JSONUtil.getString(data, "channel");
         return switch (type) {
             case "hello" -> decodeHello(data);
-            case "ping" -> new ModViewMessage(Type.PING, null, 0, null, null, null, null);
+            case "ping" -> new ModViewMessage(Type.PING, null, 0, null, null, null, null, null, 0, null);
             case "closed" -> isValidChannel(channel)
-                    ? new ModViewMessage(Type.CLOSED, channel, 0, null, null, null, null)
+                    ? new ModViewMessage(Type.CLOSED, channel, 0, null, null, null, null, null, 0, null)
                     : null;
             case "tab" -> isValidChannel(channel) && data.get("page") instanceof Number page
                     ? new ModViewMessage(Type.TAB, channel, page.longValue(),
                             data.get("access") instanceof Boolean access ? access : null,
                             decodeSchedule(data.get("loaded")),
                             decodeSchedule(data.get("update")),
-                            null)
+                            decodeAlert(data.get("alert")),
+                            null, 0, null)
                     : null;
+            case "snooze" -> isValidChannel(channel) ? decodeSnooze(data, channel) : null;
             default -> null;
         };
     }
@@ -76,7 +92,32 @@ public record ModViewMessage(Type type, String channel, long page, Boolean acces
         if (code == null || JSONUtil.getInteger(data, "version", 0) != VERSION) {
             return null;
         }
-        return new ModViewMessage(Type.HELLO, null, 0, null, null, null, code);
+        return new ModViewMessage(Type.HELLO, null, 0, null, null, null, null, code, 0, null);
+    }
+
+    private static ModViewMessage decodeSnooze(JSONObject data, String channel) {
+        SnoozeResult result = switch (JSONUtil.getString(data, "result", "")) {
+            case "pressed" -> SnoozeResult.PRESSED;
+            case "unavailable" -> SnoozeResult.UNAVAILABLE;
+            case "unknown" -> SnoozeResult.UNKNOWN;
+            default -> null;
+        };
+        if (result == null || !(data.get("request") instanceof Number request)) {
+            return null;
+        }
+        return new ModViewMessage(Type.SNOOZE, channel, 0, null, null, null, null, null, request.intValue(), result);
+    }
+
+    private static AdAlert decodeAlert(Object value) {
+        if (!(value instanceof JSONObject data)) {
+            return null;
+        }
+        String id = JSONUtil.getString(data, "id");
+        if (id == null || id.isEmpty() || id.length() > MAX_ALERT_ID_LENGTH) {
+            return null;
+        }
+        return new AdAlert(id, getCount(data, "left"), getCount(data, "max"),
+                Boolean.TRUE.equals(data.get("enabled")));
     }
 
     private static AdSchedule decodeSchedule(Object value) {
@@ -132,8 +173,8 @@ public record ModViewMessage(Type type, String channel, long page, Boolean acces
     // The code must not end up in a log
     @Override
     public String toString() {
-        return String.format("%s[%s page:%d access:%s loaded:%s update:%s]",
-                type, channel, page, access, loaded, update);
+        return String.format("%s[%s page:%d access:%s loaded:%s update:%s alert:%s request:%d result:%s]",
+                type, channel, page, access, loaded, update, alert, request, result);
     }
 
 }

@@ -88,6 +88,17 @@ public class ModViewServerTest {
     }
 
     @Test
+    public void test_snooze_sendsOnlyWhenPairedAndValid() throws Exception {
+        start(5000);
+        assertFalse(server.snooze("example", "a", 7));
+        Client client = pair();
+        assertFalse(server.snooze("a/b", "a", 7));
+        assertTrue(server.snooze("example", "a\"1", 7));
+        assertEquals(Map.of("type", "snooze", "channel", "example", "alert", "a\"1", "request", 7L),
+                new JSONParser().parse(client.next()));
+    }
+
+    @Test
     public void test_secondPairing_replacesFirst() throws Exception {
         start(5000);
         Client first = pair();

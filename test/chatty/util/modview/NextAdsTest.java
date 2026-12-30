@@ -3,8 +3,11 @@ package chatty.util.modview;
 
 import chatty.util.api.pointsfeed.AdStart;
 import chatty.util.modview.NextAd.Kind;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import static org.junit.Assert.*;
 import org.junit.Test;
 
@@ -82,8 +85,56 @@ public class NextAdsTest {
     public void test_autoOpen_tabWasOpen_isNotOpenedAfterClosing() {
         access(true, NOW);
         assertFalse(ads.shouldAutoOpen(CHANNEL, NOW, 5000, true));
-        ads.message(new ModViewMessage(ModViewMessage.Type.CLOSED, CHANNEL, 0, null, null, null, null), NOW);
+        ads.message(new ModViewMessage(ModViewMessage.Type.CLOSED, CHANNEL, 0, null, null, null,
+                null, null, 0, null), NOW);
         assertFalse(ads.shouldAutoOpen(CHANNEL, NOW, 5000, true));
+    }
+
+    @Test
+    public void test_snooze_isKeptPerChannel() {
+        String offer = offer(CHANNEL);
+        String other = offer("other");
+        assertNull(ads.clickSnooze(CHANNEL, other, NOW));
+        assertNull(ads.clickSnooze("unknown", offer, NOW));
+        assertEquals("a", ads.clickSnooze(CHANNEL, offer, NOW).alertId());
+        assertEquals(Map.of(), ads.tickSnooze(NOW + 9999));
+        assertEquals(Set.of(CHANNEL), ads.tickSnooze(NOW + 10000).keySet());
+        assertEquals(Map.of("other", List.of(new AdSnooze.Withdraw(other))), ads.connectionLost());
+    }
+
+    @Test
+    public void test_snooze_requestNumbers_differBetweenChannels() {
+        // The extension ignores a number it already had, whatever the channel
+        assertNotEquals(ads.clickSnooze(CHANNEL, offer(CHANNEL), NOW).number(),
+                ads.clickSnooze("other", offer("other"), NOW).number());
+    }
+
+    @Test
+    public void test_snooze_usesTimeOfNextAd() {
+        AdSchedule schedule = new AdSchedule(null,
+                List.of(new AdSchedule.Ad(Instant.ofEpochMilli(NOW + 30000), 60)), null, null, null);
+        AdSnooze.Offer offer = (AdSnooze.Offer) ads.message(tab(CHANNEL, schedule), NOW).get(0);
+        assertEquals("Ad in 30s (60s long)", offer.text());
+        assertEquals(List.of(new AdSnooze.Withdraw(offer.offerId())),
+                ads.adStarted(CHANNEL, new AdStart(60, null), NOW + 30000));
+    }
+
+    @Test
+    public void test_snooze_notSentAndResult_areReported() {
+        ads.clickSnooze(CHANNEL, offer(CHANNEL), NOW);
+        assertEquals(1, ads.snoozeNotSent(CHANNEL).size());
+        int number = ads.clickSnooze("other", offer("other"), NOW).number();
+        assertEquals(1, ads.message(new ModViewMessage(ModViewMessage.Type.SNOOZE, "other", 0, null, null, null,
+                null, null, number, ModViewMessage.SnoozeResult.UNAVAILABLE), NOW).size());
+    }
+
+    private String offer(String channel) {
+        return ((AdSnooze.Offer) ads.message(tab(channel, null), NOW).get(0)).offerId();
+    }
+
+    private static ModViewMessage tab(String channel, AdSchedule loaded) {
+        return new ModViewMessage(ModViewMessage.Type.TAB, channel, 1, true, loaded, null,
+                new AdAlert("a", 3, 3, true), null, 0, null);
     }
 
     private String text() {

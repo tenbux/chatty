@@ -148,6 +148,22 @@ public class ModViewServer {
     }
 
     /**
+     * Asks the extension to press Twitch's Snooze button once.
+     *
+     * @param channel The channel name
+     * @param alertId The alert the button has to belong to
+     * @param request A number that the answer will contain
+     * @return false if that isn't possible right now
+     */
+    public boolean snooze(String channel, String alertId, int request) {
+        Server current = server;
+        return current != null
+                && ModViewMessage.isValidChannel(channel)
+                && current.sendToPaired(JSONUtil.listMapToJSON(
+                        "type", "snooze", "channel", channel, "alert", alertId, "request", request));
+    }
+
+    /**
      * @return A new random pairing code
      */
     public static String createCode() {

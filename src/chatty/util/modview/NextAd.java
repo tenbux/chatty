@@ -182,7 +182,11 @@ public class NextAd {
         return new Display(Kind.TIME, shortText(next.at(), now), tooltip(next, now));
     }
 
-    private AdSchedule.Ad getNext(long now) {
+    /**
+     * @param now The current time
+     * @return The ad to count down to, or null if none is known
+     */
+    AdSchedule.Ad getNext(long now) {
         if (ads == null || ads.isEmpty()) {
             return null;
         }
@@ -249,7 +253,11 @@ public class NextAd {
         return result.toString();
     }
 
-    private String time(Instant at) {
+    /**
+     * @param at The time
+     * @return The time of day to show
+     */
+    String time(Instant at) {
         // Some locales use a narrow space here that not every font has
         return timeFormat.format(at).replace('\u202F', ' ');
     }
@@ -259,7 +267,7 @@ public class NextAd {
         return String.format("%d:%02d", seconds / 60, seconds % 60);
     }
 
-    private static String seconds(long millis) {
+    static String seconds(long millis) {
         long seconds = roundUp(millis);
         return seconds < 60
                 ? seconds + "s"
