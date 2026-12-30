@@ -19,6 +19,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -268,6 +269,21 @@ public class PointsFeedTest {
         latest().receive(ad(ADS_100, 2, 60));
 
         assertEquals(List.of("channel 120", "channel 60"), ads);
+    }
+
+    @Test
+    public void test_ad_withoutServerTime_isReportedAndKeepsLastTime() {
+        createFeed(Topic.ADS);
+        feed.listen("channel", Topic.ADS);
+        latest().receive(WELCOME);
+        String withoutTime = ad(ADS_100, 1, 30).replace("\\\"server_time\\\":1.5,", "");
+        assertFalse(withoutTime.contains("server_time"));
+        latest().receive(ad(ADS_100, 1, 120));
+        latest().receive(withoutTime);
+        latest().receive(withoutTime);
+        latest().receive(ad(ADS_100, 1, 120));
+
+        assertEquals(List.of("channel 120", "channel 30", "channel 30"), ads);
     }
 
     @Test

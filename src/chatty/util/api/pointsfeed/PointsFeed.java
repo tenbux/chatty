@@ -26,8 +26,8 @@ import org.json.simple.parser.ParseException;
 
 /**
  * Receives channel point redemptions and ad starts of any channel from the
- * connection the Twitch website uses. This is not an official API, so it may stop working at
- * any time. It connects anonymously, no login is sent.
+ * connection the Twitch website uses. This is not an official API, so it may
+ * stop working at any time. It connects anonymously, no login is sent.
  *
  * All methods can be called from any thread.
  */
@@ -82,8 +82,9 @@ public class PointsFeed {
         void onRedemption(String stream, RewardRedemption redemption);
 
         /**
-         * Called once for each ad break in a followed channel, from the
-         * connection thread.
+         * Called when an ad break starts in a followed channel, from the
+         * connection thread. A message that is received again is only reported
+         * once if it contains the server time.
          */
         void onAdStarted(String stream, AdStart ad);
     }
@@ -451,10 +452,12 @@ public class PointsFeed {
                 return;
             }
             Followed entry = followed.get(stream);
-            if (ad.serverTime() != null && ad.serverTime().equals(entry.lastAdTime)) {
-                return;
+            if (ad.serverTime() != null) {
+                if (ad.serverTime().equals(entry.lastAdTime)) {
+                    return;
+                }
+                entry.lastAdTime = ad.serverTime();
             }
-            entry.lastAdTime = ad.serverTime();
         }
         listener.onAdStarted(stream, ad);
     }
