@@ -1143,7 +1143,9 @@ public class LinkController extends MouseAdapter {
         // Create menu
         if (defaultContextMenuCreator == null) {
             if (channel != null) {
-                m = new ChannelContextMenu(contextMenuListener, channel);
+                boolean canCheckAds = main != null
+                        && main.getNextAdManager().canCheckAgain(channel.getStreamName());
+                m = new ChannelContextMenu(contextMenuListener, channel, canCheckAds);
             }
         }
         else {

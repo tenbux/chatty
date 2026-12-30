@@ -190,6 +190,27 @@ public class PointsFeed {
     }
 
     /**
+     * What has to be received for the features that are turned on.
+     *
+     * @param redeems Whether to show redeems in chat
+     * @param adMessage Whether to show ad starts in chat
+     * @param activityFeed Whether the activity feed is available
+     * @param nextAd Whether to show the next ad
+     * @return The needed topics, empty if none
+     */
+    public static Set<Topic> getEnabledTopics(boolean redeems, boolean adMessage,
+            boolean activityFeed, boolean nextAd) {
+        Set<Topic> result = EnumSet.noneOf(Topic.class);
+        if (redeems) {
+            result.add(Topic.REDEEMS);
+        }
+        if (adMessage || activityFeed || nextAd) {
+            result.add(Topic.ADS);
+        }
+        return result;
+    }
+
+    /**
      * Turn a topic on or off for all channels. Disconnects if all are off.
      * Followed channels are remembered while a topic is off.
      *

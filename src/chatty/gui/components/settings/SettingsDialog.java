@@ -265,7 +265,7 @@ public class SettingsDialog extends JDialog implements ActionListener {
         
         panels.put(Page.MAIN, new MainSettings(this));
         panels.put(Page.HOTKEYS, new HotkeySettings(this));
-        panels.put(Page.MESSAGES, new MessageSettings(this));
+        panels.put(Page.MESSAGES, new MessageSettings(this, owner.getNextAdManager()));
         panels.put(Page.MODERATION, new ModerationSettings(this));
         panels.put(Page.EMOTES, new EmoteSettings(this));
         panels.put(Page.USERICONS, new ImageSettings(this));

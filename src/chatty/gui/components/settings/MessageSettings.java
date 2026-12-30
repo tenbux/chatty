@@ -3,6 +3,7 @@ package chatty.gui.components.settings;
 
 import chatty.Helper;
 import chatty.gui.GuiUtil;
+import chatty.gui.NextAdManager;
 import chatty.gui.components.LinkLabel;
 import chatty.gui.components.LinkLabelListener;
 import chatty.lang.Language;
@@ -29,7 +30,7 @@ import java.util.regex.Pattern;
 public class MessageSettings extends SettingsPanel {
     
     
-    public MessageSettings(final SettingsDialog d) {
+    public MessageSettings(final SettingsDialog d, NextAdManager nextAds) {
 
         JPanel timeoutSettingsPanel = addTitledPanel(Language.getString("settings.section.deletedMessages"), 0);
         JPanel otherSettingsPanel = addTitledPanel(Language.getString("settings.section.otherMessageSettings"), 1);
@@ -122,9 +123,28 @@ public class MessageSettings extends SettingsPanel {
         otherSettingsPanel.add(d.addSimpleBooleanSetting(
                 "adStartMessage"),
                 SettingsDialog.makeGbc(0, 7, 4, 1, GridBagConstraints.WEST));
+        JCheckBox nextAd = d.addSimpleBooleanSetting("nextAd");
+        otherSettingsPanel.add(nextAd,
+                SettingsDialog.makeGbc(0, 8, 4, 1, GridBagConstraints.WEST));
+        JCheckBox nextAdAutoOpen = d.addSimpleBooleanSetting("nextAdAutoOpen");
+        otherSettingsPanel.add(nextAdAutoOpen,
+                SettingsDialog.makeGbcSub(0, 9, 4, 1, GridBagConstraints.WEST));
+        JButton copyCode = new JButton(Language.getString("settings.nextAd.copyCode"));
+        copyCode.setToolTipText(Language.getString("settings.nextAd.copyCode.tip"));
+        GuiUtil.smallButtonInsets(copyCode);
+        copyCode.addActionListener(e -> nextAds.copyPairingCode());
+        JLabel nextAdStatus = new JLabel();
+        nextAds.setStatusListener(status -> nextAdStatus.setText(
+                Language.getString("settings.nextAd.status." + status, String.valueOf(NextAdManager.PORT))));
+        JPanel nextAdConnection = new JPanel(new FlowLayout(FlowLayout.LEFT, 5, 0));
+        nextAdConnection.add(copyCode);
+        nextAdConnection.add(nextAdStatus);
+        otherSettingsPanel.add(nextAdConnection,
+                SettingsDialog.makeGbcSub(0, 10, 4, 1, GridBagConstraints.WEST));
+        SettingsUtil.addSubsettings(nextAd, nextAdAutoOpen, copyCode);
         otherSettingsPanel.add(d.addSimpleBooleanSetting(
                 "activityFeed"),
-                SettingsDialog.makeGbc(0, 8, 4, 1, GridBagConstraints.WEST));
+                SettingsDialog.makeGbc(0, 11, 4, 1, GridBagConstraints.WEST));
     }
     
     public static JPanel createTimestampPanel(SettingsDialog d, String setting) {

@@ -27,6 +27,7 @@ import chatty.util.api.eventsub.payloads.SuspiciousMessagePayload;
 import chatty.util.colors.ColorCorrectionNew;
 import chatty.util.commands.CustomCommand;
 import chatty.util.commands.Parameters;
+import chatty.util.modview.NextAd;
 import chatty.util.api.eventsub.payloads.ModActionPayload;
 
 import javax.swing.*;
@@ -40,7 +41,9 @@ import java.awt.event.WindowEvent;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 
 /**
  * A single channel window, combining styled text pane, userlist and input box.
@@ -68,6 +71,8 @@ public final class Channel extends JPanel {
     
     private final ChatCooldown cooldown = new ChatCooldown();
     private final JLabel cooldownLabel = new JLabel();
+    private final JLabel nextAdLabel = new JLabel();
+    private final JButton nextAdButton = new JButton();
     private final Timer cooldownTimer = new Timer(1000, e -> updateCooldown());
     
     private DockChannelContainer content;
@@ -178,7 +183,17 @@ public final class Channel extends JPanel {
 
         // BorderLayout so all buttons fill the input's height
         JPanel inputButtons = new JPanel(new BorderLayout());
-        inputButtons.add(pinButton, BorderLayout.WEST);
+        nextAdLabel.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 4));
+        nextAdLabel.setVisible(false);
+        nextAdButton.setVisible(false);
+        nextAdButton.setFocusable(false);
+        GuiUtil.smallButtonInsets(nextAdButton);
+        nextAdButton.addActionListener(e -> main.getNextAdManager().openModView(getStreamName()));
+        JPanel leftButtons = new JPanel(new BorderLayout());
+        leftButtons.add(nextAdLabel, BorderLayout.WEST);
+        leftButtons.add(nextAdButton, BorderLayout.CENTER);
+        leftButtons.add(pinButton, BorderLayout.EAST);
+        inputButtons.add(leftButtons, BorderLayout.WEST);
         JPanel rightButtons = new JPanel(new BorderLayout());
         rightButtons.add(activityButton, BorderLayout.WEST);
         rightButtons.add(modPanelButton, BorderLayout.EAST);
@@ -325,6 +340,29 @@ public final class Channel extends JPanel {
     public void clearSlowModeCooldown() {
         cooldown.clearSlowModeCooldown();
         updateCooldown();
+    }
+    
+    /**
+     * Shows when the next ad starts or the button to open mod view (EDT only).
+     */
+    public void setNextAd(NextAd.Display display) {
+        updateNextAd(nextAdLabel, nextAdLabel.getText(), display, NextAd.Kind.TIME, nextAdLabel::setText);
+        updateNextAd(nextAdButton, nextAdButton.getText(), display, NextAd.Kind.OPEN_BUTTON, nextAdButton::setText);
+    }
+    
+    private static void updateNextAd(JComponent component, String currentText, NextAd.Display display,
+            NextAd.Kind kind, Consumer<String> setText) {
+        boolean show = display.kind() == kind;
+        // Runs every second, so only cause a new layout if something changed
+        if (show && !display.text().equals(currentText)) {
+            setText.accept(display.text());
+        }
+        if (show && !Objects.equals(display.tooltip(), component.getToolTipText())) {
+            component.setToolTipText(display.tooltip());
+        }
+        if (show != component.isVisible()) {
+            component.setVisible(show);
+        }
     }
     
     private void updateCooldown() {

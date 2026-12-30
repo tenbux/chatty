@@ -33,7 +33,7 @@ public class NextAd {
      */
     public record Display(Kind kind, String text, String tooltip) { }
 
-    private static final Display NOTHING = new Display(Kind.NONE, null, null);
+    public static final Display NOTHING = new Display(Kind.NONE, null, null);
     private static final Display OPEN_BUTTON = new Display(Kind.OPEN_BUTTON, "Open mod view for ads",
             "The time of the next ad is only available while mod view is open in the browser");
 

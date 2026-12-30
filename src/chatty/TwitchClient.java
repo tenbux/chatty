@@ -299,7 +299,7 @@ public class TwitchClient {
                 new PointsFeedResults(),
                 getEnabledPointsFeedTopics());
         settings.addSettingChangeListener((setting, type, value) -> {
-            if (Set.of("pointsFeed", "adStartMessage", "activityFeed").contains(setting)) {
+            if (Set.of("pointsFeed", "adStartMessage", "activityFeed", "nextAd").contains(setting)) {
                 Set<PointsFeed.Topic> enabled = getEnabledPointsFeedTopics();
                 for (PointsFeed.Topic topic : PointsFeed.Topic.values()) {
                     pointsFeed.setEnabled(topic, enabled.contains(topic));
@@ -2709,20 +2709,17 @@ public class TwitchClient {
         
         @Override
         public void onAdStarted(String stream, AdStart ad) {
-            g.printAdStarted(stream, ad.text());
+            g.adStarted(stream, ad);
         }
         
     }
     
     private Set<PointsFeed.Topic> getEnabledPointsFeedTopics() {
-        Set<PointsFeed.Topic> result = EnumSet.noneOf(PointsFeed.Topic.class);
-        if (settings.getBoolean("pointsFeed")) {
-            result.add(PointsFeed.Topic.REDEEMS);
-        }
-        if (settings.getBoolean("adStartMessage") || settings.getBoolean("activityFeed")) {
-            result.add(PointsFeed.Topic.ADS);
-        }
-        return result;
+        return PointsFeed.getEnabledTopics(
+                settings.getBoolean("pointsFeed"),
+                settings.getBoolean("adStartMessage"),
+                settings.getBoolean("activityFeed"),
+                settings.getBoolean("nextAd"));
     }
     
     private void pointsRedeemed(String stream, RewardRedemption redemption) {

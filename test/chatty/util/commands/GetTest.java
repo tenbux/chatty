@@ -18,6 +18,7 @@ public class GetTest {
     private static Settings makeSettings() {
         Settings settings = new Settings(null, null);
         settings.addString("token", "");
+        settings.addString("nextAdPairingCode", "secret-code");
         settings.addString("password", "");
         settings.addString("username", "");
         settings.setString("token", "super-secret-oauth-token");
@@ -41,6 +42,11 @@ public class GetTest {
         // Non-sensitive settings must still work normally, otherwise this
         // fix would be too broad.
         assertEquals("someuser", get("$get(username)"));
+    }
+
+    @Test
+    public void testGetPairingCode_neverReturnsRealValue() {
+        assertEquals("", get("$get(nextAdPairingCode)"));
     }
 
     @Test

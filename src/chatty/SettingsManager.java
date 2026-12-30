@@ -841,6 +841,12 @@ public class SettingsManager {
         settings.addMap("rewards", new HashMap(), Setting.STRING);
         settings.addBoolean("pointsFeed", true);
         settings.addBoolean("adStartMessage", true);
+        settings.addBoolean("nextAd", false);
+        settings.addBoolean("nextAdAutoOpen", false);
+        settings.addString("nextAdPairingCode", "");
+        settings.setFile("nextAdPairingCode", loginFile);
+        // Channels where mod view doesn't show the ad schedule to the user
+        settings.addList("nextAdNoAccess", new ArrayList<>(), Setting.STRING);
         settings.addBoolean("activityFeed", true);
         settings.addLong("activityFeedHeight", 140);
         settings.addList("activityFeedHidden", new ArrayList<>(), Setting.STRING);

@@ -44,6 +44,7 @@ import chatty.util.api.TwitchApi.RequestResultCode;
 import chatty.util.api.eventsub.payloads.ModActionPayload;
 import chatty.util.api.eventsub.payloads.ModActionPayload.AutoModMessageUpdate;
 import chatty.util.api.eventsub.payloads.SuspiciousMessagePayload;
+import chatty.util.api.pointsfeed.AdStart;
 import chatty.util.api.usericons.Usericon;
 import chatty.util.colors.HtmlColors;
 import chatty.util.commands.CustomCommand;
@@ -99,6 +100,7 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
     
     // Parts of the GUI
     private Channels channels;
+    private NextAdManager nextAdManager;
     private ConnectionDialog connectionDialog;
     private TokenDialog tokenDialog;
     private TokenGetDialog tokenGetDialog;
@@ -243,6 +245,7 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
         channels = new Channels(this,styleManager, contextMenuListener);
         channels.getComponent().setPreferredSize(new Dimension(600,300));
         add(channels.getComponent(), BorderLayout.CENTER);
+        nextAdManager = new NextAdManager(client, channels);
         channels.setChangeListener(new ChannelChangeListener());
         routingManager = new RoutingManager(this, channels, styleManager, contextMenuListener, client.chatLog);
         
@@ -356,6 +359,10 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
     
     protected void popoutCreated(Window popout) {
         hotkeyManager.registerPopout(popout);
+    }
+    
+    public NextAdManager getNextAdManager() {
+        return nextAdManager;
     }
     
     public void getSettingsDialog(Consumer<SettingsDialog> action) {
@@ -1222,6 +1229,7 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
         FocusUpdates.set(client.settings);
         GifUtil.setSettings(client.settings);
         TransparencyManager.loadSettings(client.settings);
+        nextAdManager.updateEnabled();
     }
     
     private static final String[] menuBooleanSettings = new String[]{
@@ -2248,6 +2256,9 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
             }
             else if (cmd.equals("srcOpen")) {
                 client.speedruncom.openCurrentGame(channel);
+            }
+            else if (cmd.equals("checkAds")) {
+                nextAdManager.checkAgain(channel.getStreamName());
             }
             else if (cmd.startsWith("command")) {
                 customCommand(channel.getRoom(), e,
@@ -4401,10 +4412,12 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
      * Show that an ad break started, does nothing if the channel isn't open.
      *
      * @param stream The channel name
-     * @param text The text to show
+     * @param ad The ad
      */
-    public void printAdStarted(String stream, String text) {
+    public void adStarted(String stream, AdStart ad) {
         GuiUtil.edt(() -> {
+            nextAdManager.adStarted(stream, ad);
+            String text = ad.text();
             Channel chan = channels.getExistingChannel(Helper.toChannel(stream));
             if (chan == null) {
                 return;
@@ -5526,6 +5539,7 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
                     case "ontop" -> setAlwaysOnTop((Boolean) value);
                     case "highlightUsername" -> updateHighlightSetUsernameHighlighted((Boolean) value);
                     case "highlightNextMessages" -> updateHighlightNextMessages();
+                    case "nextAd" -> nextAdManager.updateEnabled();
                     case "activityFeed" -> channels.updateActivitySettings();
                     case "highlightMatchesAllEntries" -> updateHighlightIncludeAllMatches();
                     case "popoutSaveAttributes", "popoutCloseLastChannel" -> updatePopoutSettings();
@@ -5946,6 +5960,7 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
     
     public void cleanUp() {
         if (SwingUtilities.isEventDispatchThread()) {
+            nextAdManager.stop();
             hotkeyManager.cleanUp();
             setVisible(false);
             dispose();

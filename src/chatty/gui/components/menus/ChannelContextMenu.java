@@ -21,7 +21,7 @@ public class ChannelContextMenu extends ContextMenu {
     
     private final Channel channel;
     
-    public ChannelContextMenu(ContextMenuListener listener, Channel channel) {
+    public ChannelContextMenu(ContextMenuListener listener, Channel channel, boolean canCheckAds) {
         this.listener = listener;
         this.channel = channel;
         
@@ -38,6 +38,11 @@ public class ChannelContextMenu extends ContextMenu {
         addItem("copy", Language.getString("channelCm.copyStreamname"), MISC_MENU);
         addSeparator(MISC_MENU);
         addItem("srcOpen", Language.getString("channelCm.speedruncom"), MISC_MENU);
+        
+        if (canCheckAds) {
+            addSeparator();
+            addItem("checkAds", Language.getString("channelCm.checkAds"));
+        }
         
         addSeparator();
         addItem("closeChannel", Language.getString("channelCm.closeChannel"));

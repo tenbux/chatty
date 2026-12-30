@@ -837,7 +837,7 @@ public class Settings {
      * log line, a printed chat system message, or the custom-command
      * $get() function), since they hold credentials.
      */
-    private static final Set<String> SENSITIVE_SETTINGS = Set.of("token", "password");
+    private static final Set<String> SENSITIVE_SETTINGS = Set.of("token", "password", "nextAdPairingCode");
 
     /**
      * Whether the given setting holds a credential whose value must never
