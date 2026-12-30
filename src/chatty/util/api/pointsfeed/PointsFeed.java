@@ -8,6 +8,8 @@ import chatty.util.jws.JWSClient;
 import chatty.util.jws.MessageHandler;
 import java.net.URI;
 import java.time.Instant;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -23,8 +25,8 @@ import org.json.simple.parser.JSONParser;
 import org.json.simple.parser.ParseException;
 
 /**
- * Receives channel point redemptions of any channel from the connection the
- * Twitch website uses. This is not an official API, so it may stop working at
+ * Receives channel point redemptions and ad starts of any channel from the
+ * connection the Twitch website uses. This is not an official API, so it may stop working at
  * any time. It connects anonymously, no login is sent.
  *
  * All methods can be called from any thread.
@@ -39,10 +41,24 @@ public class PointsFeed {
      * isn't available to registered applications.
      */
     private static final URI SERVER = URI.create("wss://hermes.twitch.tv/v1?clientId=kimne78kx3ncx6brgo4mv6wki5h1ko");
-    private static final String TOPIC_PREFIX = "community-points-channel-v1.";
     private static final int DEFAULT_KEEPALIVE_SECONDS = 15;
     private static final int TIMEOUT_CHECK_MILLIS = 5000;
     private static final int MAX_SEEN_REDEMPTIONS = 500;
+
+    /**
+     * What can be received for a channel.
+     */
+    public enum Topic {
+
+        REDEEMS("community-points-channel-v1."),
+        ADS("video-playback-by-id.");
+
+        private final String prefix;
+
+        Topic(String prefix) {
+            this.prefix = prefix;
+        }
+    }
 
     /**
      * Looks up the Twitch id of a channel.
@@ -64,6 +80,12 @@ public class PointsFeed {
          * connection thread.
          */
         void onRedemption(String stream, RewardRedemption redemption);
+
+        /**
+         * Called once for each ad break in a followed channel, from the
+         * connection thread.
+         */
+        void onAdStarted(String stream, AdStart ad);
     }
 
     private final IdLookup ids;
@@ -75,7 +97,7 @@ public class PointsFeed {
     // All of the following must only be accessed while holding the lock
     private final Map<String, Followed> followed = new HashMap<>();
     private final Set<String> seenRedemptions = new LinkedHashSet<>();
-    private boolean isEnabled;
+    private final Set<Topic> enabled = EnumSet.noneOf(Topic.class);
     private boolean isReady;
     private Connection connection;
     private Handler currentHandler;
@@ -83,21 +105,21 @@ public class PointsFeed {
     /**
      * @param ids
      * @param listener
-     * @param isEnabled Whether to connect once a channel is followed
+     * @param enabled The topics to connect for once a channel is followed
      */
-    public PointsFeed(IdLookup ids, Listener listener, boolean isEnabled) {
-        this(ids, listener, isEnabled, handler -> {
+    public PointsFeed(IdLookup ids, Listener listener, Set<Topic> enabled) {
+        this(ids, listener, enabled, handler -> {
             Connection connection = new Connection(SERVER, handler, 0);
             connection.setDebugPrefix(LOG_PREFIX);
             return connection;
         });
     }
 
-    PointsFeed(IdLookup ids, Listener listener, boolean isEnabled,
+    PointsFeed(IdLookup ids, Listener listener, Set<Topic> enabled,
             Function<MessageHandler, Connection> connectionFactory) {
         this.ids = ids;
         this.listener = listener;
-        this.isEnabled = isEnabled;
+        this.enabled.addAll(enabled);
         this.connectionFactory = connectionFactory;
         timeoutTimer.schedule(new TimerTask() {
 
@@ -109,19 +131,22 @@ public class PointsFeed {
     }
 
     /**
-     * Follow the redemptions of a channel. Does nothing if already followed,
-     * except trying again if the channel id couldn't be found before.
+     * Follow a topic of a channel. Does nothing if already followed, except
+     * trying again if the channel id couldn't be found before.
      *
      * @param stream The channel name, ignored if null or empty
+     * @param topic
      */
-    public void listen(String stream) {
+    public void listen(String stream, Topic topic) {
         if (StringUtil.isNullOrEmpty(stream)) {
             return;
         }
         Followed entry;
         synchronized (lock) {
             entry = followed.computeIfAbsent(stream, s -> new Followed());
+            entry.subscriptions.computeIfAbsent(topic, t -> new Subscription());
             connectIfNecessary();
+            subscribeIfPossible(entry);
             if (entry.isIdRequested) {
                 return;
             }
@@ -131,37 +156,63 @@ public class PointsFeed {
     }
 
     /**
-     * Stop following the redemptions of a channel.
+     * Stop following a topic of a channel.
      *
      * @param stream The channel name, ignored if null or empty
+     * @param topic
      */
-    public void unlisten(String stream) {
-        if (StringUtil.isNullOrEmpty(stream)) {
-            return;
-        }
+    public void unlisten(String stream, Topic topic) {
         synchronized (lock) {
-            Followed entry = followed.remove(stream);
-            if (entry != null && entry.subscriptionId != null) {
-                JSONObject unsubscribe = new JSONObject();
-                unsubscribe.put("id", entry.subscriptionId);
-                send(UUID.randomUUID().toString(), "unsubscribe", unsubscribe);
+            Followed entry = followed.get(stream);
+            if (entry == null) {
+                return;
+            }
+            Subscription subscription = entry.subscriptions.remove(topic);
+            if (subscription != null) {
+                unsubscribe(subscription);
+            }
+            if (entry.subscriptions.isEmpty()) {
+                followed.remove(stream);
             }
         }
     }
 
     /**
-     * Connect or disconnect. Followed channels are remembered while disabled.
+     * Stop following all topics of a channel.
      *
+     * @param stream The channel name, ignored if null or empty
+     */
+    public void unlisten(String stream) {
+        for (Topic topic : Topic.values()) {
+            unlisten(stream, topic);
+        }
+    }
+
+    /**
+     * Turn a topic on or off for all channels. Disconnects if all are off.
+     * Followed channels are remembered while a topic is off.
+     *
+     * @param topic
      * @param isEnabled
      */
-    public void setEnabled(boolean isEnabled) {
+    public void setEnabled(Topic topic, boolean isEnabled) {
         synchronized (lock) {
-            this.isEnabled = isEnabled;
             if (isEnabled) {
+                enabled.add(topic);
                 connectIfNecessary();
+                followed.values().forEach(this::subscribeIfPossible);
+                return;
             }
-            else {
+            enabled.remove(topic);
+            if (enabled.isEmpty()) {
                 closeConnection();
+                return;
+            }
+            for (Followed entry : followed.values()) {
+                Subscription subscription = entry.subscriptions.get(topic);
+                if (subscription != null) {
+                    unsubscribe(subscription);
+                }
             }
         }
     }
@@ -171,7 +222,10 @@ public class PointsFeed {
      */
     public void disconnect() {
         timeoutTimer.cancel();
-        setEnabled(false);
+        synchronized (lock) {
+            enabled.clear();
+            closeConnection();
+        }
     }
 
     /**
@@ -179,15 +233,38 @@ public class PointsFeed {
      */
     public String getStatus() {
         synchronized (lock) {
-            if (!isEnabled) {
+            if (enabled.isEmpty()) {
                 return "Disabled.";
             }
-            long accepted = followed.values().stream().filter(e -> e.isAccepted).count();
-            return String.format("Channels: %d/%d %s",
-                    accepted,
-                    followed.size(),
+            return String.format("Redeems: %s Ads: %s %s",
+                    getTopicStatus(Topic.REDEEMS),
+                    getTopicStatus(Topic.ADS),
                     connection == null ? "Not connected." : connection.getStatus());
         }
+    }
+
+    /**
+     * Must be called while holding the lock.
+     */
+    private String getTopicStatus(Topic topic) {
+        int accepted = 0;
+        int wanted = 0;
+        for (Followed entry : followed.values()) {
+            if (isWanted(entry, topic)) {
+                wanted++;
+                if (entry.subscriptions.get(topic).isAccepted) {
+                    accepted++;
+                }
+            }
+        }
+        return accepted + "/" + wanted;
+    }
+
+    /**
+     * Must be called while holding the lock.
+     */
+    private boolean isWanted(Followed entry, Topic topic) {
+        return enabled.contains(topic) && entry.subscriptions.containsKey(topic);
     }
 
     private void checkTimeout() {
@@ -220,7 +297,8 @@ public class PointsFeed {
      * Must be called while holding the lock.
      */
     private void connectIfNecessary() {
-        if (!isEnabled || connection != null || followed.isEmpty()) {
+        if (connection != null
+                || followed.values().stream().noneMatch(e -> enabled.stream().anyMatch(t -> isWanted(e, t)))) {
             return;
         }
         // A connection stays closed after disconnecting, so always use a new one
@@ -247,9 +325,7 @@ public class PointsFeed {
     private void resetSubscriptions() {
         isReady = false;
         for (Followed entry : followed.values()) {
-            entry.requestId = null;
-            entry.subscriptionId = null;
-            entry.isAccepted = false;
+            entry.subscriptions.values().forEach(Subscription::reset);
         }
     }
 
@@ -257,18 +333,41 @@ public class PointsFeed {
      * Must be called while holding the lock.
      */
     private void subscribeIfPossible(Followed entry) {
-        if (!isReady || entry.channelId == null || entry.subscriptionId != null) {
+        if (!isReady || entry.channelId == null) {
             return;
         }
-        entry.requestId = UUID.randomUUID().toString();
-        entry.subscriptionId = UUID.randomUUID().toString();
+        entry.subscriptions.forEach((topic, subscription) -> {
+            if (enabled.contains(topic) && subscription.id == null) {
+                subscribe(subscription, topic.prefix + entry.channelId);
+            }
+        });
+    }
+
+    /**
+     * Must be called while holding the lock.
+     */
+    private void subscribe(Subscription subscription, String topic) {
+        subscription.requestId = UUID.randomUUID().toString();
+        subscription.id = UUID.randomUUID().toString();
         JSONObject pubsub = new JSONObject();
-        pubsub.put("topic", TOPIC_PREFIX + entry.channelId);
+        pubsub.put("topic", topic);
         JSONObject subscribe = new JSONObject();
-        subscribe.put("id", entry.subscriptionId);
+        subscribe.put("id", subscription.id);
         subscribe.put("type", "pubsub");
         subscribe.put("pubsub", pubsub);
-        send(entry.requestId, "subscribe", subscribe);
+        send(subscription.requestId, "subscribe", subscribe);
+    }
+
+    /**
+     * Must be called while holding the lock.
+     */
+    private void unsubscribe(Subscription subscription) {
+        if (subscription.id != null) {
+            JSONObject unsubscribe = new JSONObject();
+            unsubscribe.put("id", subscription.id);
+            send(UUID.randomUUID().toString(), "unsubscribe", unsubscribe);
+            subscription.reset();
+        }
     }
 
     /**
@@ -325,7 +424,43 @@ public class PointsFeed {
     }
 
     private void receivedNotification(Handler source, JSONObject content) {
-        RewardRedemption redemption = RewardRedemption.decode(JSONUtil.getString(content, "pubsub"));
+        String pubsub = JSONUtil.getString(content, "pubsub");
+        Object subscriptionId = JSONUtil.getOrEmpty(content, "subscription").get("id");
+        boolean isAdTopic;
+        synchronized (lock) {
+            isAdTopic = getStreamByAdSubscription(subscriptionId) != null;
+        }
+        if (isAdTopic) {
+            receivedAdTopic(source, subscriptionId, pubsub);
+        }
+        else {
+            receivedRedeemTopic(source, pubsub);
+        }
+    }
+
+    private void receivedAdTopic(Handler source, Object subscriptionId, String pubsub) {
+        AdStart ad = AdStart.decode(pubsub);
+        if (ad == null) {
+            return;
+        }
+        String stream;
+        synchronized (lock) {
+            // The message itself doesn't contain the channel
+            stream = getStreamByAdSubscription(subscriptionId);
+            if (source != currentHandler || stream == null) {
+                return;
+            }
+            Followed entry = followed.get(stream);
+            if (ad.serverTime() != null && ad.serverTime().equals(entry.lastAdTime)) {
+                return;
+            }
+            entry.lastAdTime = ad.serverTime();
+        }
+        listener.onAdStarted(stream, ad);
+    }
+
+    private void receivedRedeemTopic(Handler source, String pubsub) {
+        RewardRedemption redemption = RewardRedemption.decode(pubsub);
         if (redemption == null) {
             return;
         }
@@ -334,7 +469,7 @@ public class PointsFeed {
             if (source != currentHandler) {
                 return;
             }
-            stream = getStreamByChannelId(redemption.channelId());
+            stream = getStreamForRedemption(redemption.channelId());
             if (stream == null || !seenRedemptions.add(redemption.id())) {
                 return;
             }
@@ -351,15 +486,18 @@ public class PointsFeed {
     private void receivedSubscribeResponse(String requestId, JSONObject response) {
         String result = JSONUtil.getString(response, "result");
         for (Map.Entry<String, Followed> entry : followed.entrySet()) {
-            if (requestId != null && requestId.equals(entry.getValue().requestId)) {
+            entry.getValue().subscriptions.forEach((topic, subscription) -> {
+                if (requestId == null || !requestId.equals(subscription.requestId)) {
+                    return;
+                }
                 if ("ok".equals(result)) {
-                    entry.getValue().isAccepted = true;
+                    subscription.isAccepted = true;
                 }
                 else {
-                    LOGGER.warning(String.format("%sFailed to follow %s: %s (%s)",
-                            LOG_PREFIX, entry.getKey(), result, response.get("errorCode")));
+                    LOGGER.warning(String.format("%sFailed to follow %s of %s: %s (%s)",
+                            LOG_PREFIX, topic, entry.getKey(), result, response.get("errorCode")));
                 }
-            }
+            });
         }
     }
 
@@ -370,9 +508,11 @@ public class PointsFeed {
         Object subscriptionId = JSONUtil.getOrEmpty(revocation, "subscription").get("id");
         String stream = null;
         for (Map.Entry<String, Followed> entry : followed.entrySet()) {
-            if (subscriptionId != null && subscriptionId.equals(entry.getValue().subscriptionId)) {
-                entry.getValue().isAccepted = false;
-                stream = entry.getKey();
+            for (Subscription subscription : entry.getValue().subscriptions.values()) {
+                if (subscriptionId != null && subscriptionId.equals(subscription.id)) {
+                    subscription.isAccepted = false;
+                    stream = entry.getKey();
+                }
             }
         }
         LOGGER.warning(LOG_PREFIX + "Subscription revoked for " + stream + ": " + revocation);
@@ -381,9 +521,22 @@ public class PointsFeed {
     /**
      * Must be called while holding the lock.
      */
-    private String getStreamByChannelId(String channelId) {
+    private String getStreamForRedemption(String channelId) {
         for (Map.Entry<String, Followed> entry : followed.entrySet()) {
-            if (channelId.equals(entry.getValue().channelId)) {
+            if (channelId.equals(entry.getValue().channelId) && isWanted(entry.getValue(), Topic.REDEEMS)) {
+                return entry.getKey();
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Must be called while holding the lock.
+     */
+    private String getStreamByAdSubscription(Object subscriptionId) {
+        for (Map.Entry<String, Followed> entry : followed.entrySet()) {
+            Subscription ads = entry.getValue().subscriptions.get(Topic.ADS);
+            if (ads != null && ads.id != null && ads.id.equals(subscriptionId)) {
                 return entry.getKey();
             }
         }
@@ -395,15 +548,34 @@ public class PointsFeed {
      */
     private static class Followed {
 
+        /**
+         * Contains the followed topics, including those that are turned off.
+         */
+        private final Map<Topic, Subscription> subscriptions = new EnumMap<>(Topic.class);
         private boolean isIdRequested;
         private String channelId;
+        private String lastAdTime;
+
+    }
+
+    /**
+     * The state of a topic of a channel, guarded by the lock.
+     */
+    private static class Subscription {
+
         private String requestId;
         /**
          * Null if not requested yet on the current connection. Kept if the
          * request failed, so that it's only tried again after reconnecting.
          */
-        private String subscriptionId;
+        private String id;
         private boolean isAccepted;
+
+        private void reset() {
+            requestId = null;
+            id = null;
+            isAccepted = false;
+        }
 
     }
 

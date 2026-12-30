@@ -34,6 +34,7 @@ import chatty.util.api.TwitchApi.RequestResultCode;
 import chatty.util.api.eventsub.EventSubListener;
 import chatty.util.api.eventsub.EventSubManager;
 import chatty.util.api.eventsub.payloads.*;
+import chatty.util.api.pointsfeed.AdStart;
 import chatty.util.api.pointsfeed.PointsFeed;
 import chatty.util.api.pointsfeed.RewardRedemption;
 import chatty.util.api.usericons.Usericon;
@@ -295,11 +296,11 @@ public class TwitchClient {
 //        eventSub = new EventSubManager("ws://localhost:8080/eventsub", new EventSubResults(), api);
         pointsFeed = new PointsFeed(
                 (stream, result) -> api.waitForUserId(r -> result.accept(r.getId(stream)), stream),
-                this::pointsRedeemed,
-                settings.getBoolean("pointsFeed"));
+                new PointsFeedResults(),
+                settings.getBoolean("pointsFeed") ? Set.of(PointsFeed.Topic.REDEEMS) : Set.of());
         settings.addSettingChangeListener((setting, type, value) -> {
             if (setting.equals("pointsFeed")) {
-                pointsFeed.setEnabled(settings.getBoolean("pointsFeed"));
+                pointsFeed.setEnabled(PointsFeed.Topic.REDEEMS, settings.getBoolean("pointsFeed"));
             }
         });
         
@@ -2696,6 +2697,19 @@ public class TwitchClient {
         
     }
     
+    private class PointsFeedResults implements PointsFeed.Listener {
+        
+        @Override
+        public void onRedemption(String stream, RewardRedemption redemption) {
+            pointsRedeemed(stream, redemption);
+        }
+        
+        @Override
+        public void onAdStarted(String stream, AdStart ad) {
+        }
+        
+    }
+    
     private void pointsRedeemed(String stream, RewardRedemption redemption) {
         // Also for showing the reward name if only the chat message is received
         settings.mapPut("rewards", redemption.rewardId(), redemption.title());
@@ -3642,10 +3656,10 @@ public class TwitchClient {
             if (AccessChecker.isBroadcaster(user, TokenInfo.Scope.READ_POINTS)) {
                 eventSub.listenPoints(user.getStream());
                 // Would show every redemption twice
-                pointsFeed.unlisten(user.getStream());
+                pointsFeed.unlisten(user.getStream(), PointsFeed.Topic.REDEEMS);
             }
             else {
-                pointsFeed.listen(user.getStream());
+                pointsFeed.listen(user.getStream(), PointsFeed.Topic.REDEEMS);
             }
         }
         
