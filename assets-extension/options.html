@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chatty Mod View</title>
+<style>
+:root { color-scheme: light dark; }
+body { font: 15px/1.5 system-ui, sans-serif; max-width: 34em; margin: 3em auto; padding: 0 1em; }
+form { display: flex; gap: .5em; align-items: center; }
+input { flex: 1; font: inherit; padding: .3em .5em; }
+button { font: inherit; padding: .3em 1em; }
+</style>
+</head>
+<body>
+<h1>Chatty Mod View</h1>
+<p>In Chatty, turn on the next ad setting and copy the pairing code from there.</p>
+<form id="form">
+<label for="code">Pairing code</label>
+<input id="code" type="password" autocomplete="off" spellcheck="false" required>
+<button>Save</button>
+</form>
+<p>Status: <strong id="status" role="status"></strong></p>
+<script type="module" src="options.js"></script>
+</body>
+</html>

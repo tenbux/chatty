@@ -1,0 +1,173 @@
+import {test, afterEach} from 'node:test';
+import assert from 'node:assert/strict';
+import {getChannel, getReadInterval, isValidChannel, newest, toTabMessage, withTimeout} from '../logic.js';
+import {readPage} from '../reader.js';
+
+const NOW = Date.parse('2026-12-30T02:00:00Z');
+const at = seconds => new Date(NOW + seconds * 1000).toISOString();
+const schedule = (...times) => ({ads: times.map(time => ({at: time, seconds: 120}))});
+
+test('getChannel_modViewAddress_returnsChannel', () => {
+    assert.equal(getChannel('https://www.twitch.tv/moderator/some_channel'), 'some_channel');
+    assert.equal(getChannel('https://www.twitch.tv/moderator/Some_Channel/?a=b#c'), 'some_channel');
+});
+
+test('getChannel_otherAddress_returnsNull', () => {
+    for (const url of [undefined, '', 'https://www.twitch.tv/some_channel',
+        'https://www.twitch.tv/moderator/', 'https://www.twitch.tv/moderator/some-channel',
+        'https://www.twitch.tv.example.com/moderator/some_channel',
+        'https://example.com/https://www.twitch.tv/moderator/some_channel',
+        'http://www.twitch.tv/moderator/some_channel', 'https://www.twitch.tv/moderator/' + 'a'.repeat(26)]) {
+        assert.equal(getChannel(url), null, String(url));
+    }
+});
+
+test('isValidChannel_onlyAcceptsNames', () => {
+    assert.ok(isValidChannel('some_channel1'));
+    for (const name of [undefined, null, 5, '', '../x', 'Some', 'a b', 'a'.repeat(26), 'abc\n']) {
+        assert.ok(!isValidChannel(name), String(name));
+    }
+});
+
+test('getReadInterval_farFromAd_is20s', () => {
+    assert.equal(getReadInterval(undefined, NOW), 20000);
+    assert.equal(getReadInterval({loaded: null, update: null}, NOW), 20000);
+    assert.equal(getReadInterval({loaded: {}, update: {}}, NOW), 20000);
+    assert.equal(getReadInterval({loaded: schedule(at(121)), update: schedule(at(-31))}, NOW), 20000);
+    assert.equal(getReadInterval({loaded: schedule('invalid'), update: null}, NOW), 20000);
+});
+
+test('getReadInterval_aroundAd_is5s', () => {
+    for (const seconds of [120, 0, -30]) {
+        assert.equal(getReadInterval({loaded: null, update: schedule(at(seconds))}, NOW), 5000);
+        assert.equal(getReadInterval({loaded: schedule(at(5000), at(seconds)), update: null}, NOW), 5000);
+    }
+});
+
+test('withTimeout_noAnswer_returnsNull', async () => {
+    assert.equal(await withTimeout(new Promise(() => {}), 10), null);
+});
+
+test('withTimeout_answer_returnsIt', async () => {
+    assert.equal(await withTimeout(Promise.resolve(7), 1000), 7);
+});
+
+test('withTimeout_error_isPassedOn', async () => {
+    await assert.rejects(withTimeout(Promise.reject(new Error('gone')), 1000), /gone/);
+});
+
+test('newest_returnsLatestPageThatAnswered', () => {
+    assert.deepEqual(newest([{page: 1}, null, {page: 3}, {page: 2}]), {page: 3});
+    assert.equal(newest([null]), null);
+    assert.equal(newest([]), null);
+});
+
+test('toTabMessage_fullData_usesOwnNames', () => {
+    assert.deepEqual(toTabMessage('some_channel', {
+        page: 1000,
+        access: true,
+        loaded: {adSchedule: [{runAtTime: at(60), durationSeconds: 90}], snooze: {}},
+        update: {
+            scheduleUpdateType: 'AutoSnooze',
+            adSchedule: [{runAtTime: at(360), durationSeconds: 120}],
+            snooze: {currentAmount: 0, maxAmount: 3, refreshAt: at(3600)}
+        }
+    }), {
+        type: 'tab', channel: 'some_channel', page: 1000, access: true,
+        loaded: {ads: [{at: at(60), seconds: 90}], snooze: {}},
+        update: {
+            kind: 'AutoSnooze',
+            ads: [{at: at(360), seconds: 120}],
+            snooze: {left: 0, max: 3, nextAt: at(3600)}
+        }
+    });
+});
+
+test('toTabMessage_missingAndEmptyList_areDifferent', () => {
+    const message = toTabMessage('some_channel', {
+        page: 1, access: null, loaded: {adSchedule: []}, update: {scheduleUpdateType: 'Reminder'}
+    });
+    // Compared as text, because that is what leaves out missing values
+    assert.equal(JSON.stringify(message), '{"type":"tab","channel":"some_channel","page":1,"access":null,'
+            + '"loaded":{"ads":[]},"update":{"kind":"Reminder"}}');
+});
+
+test('toTabMessage_nothingFound_isNull', () => {
+    const message = toTabMessage('some_channel', {page: 1, access: null, loaded: null, update: null});
+    assert.equal(message.loaded, null);
+    assert.equal(message.update, null);
+});
+
+// The function is sent to the page as text, so it can't use anything around it
+const readInPage = () => new Function('return (' + readPage + ')()')();
+
+function setPage(tree, key = '__reactContainer$x') {
+    globalThis.document = {
+        getElementById: id => id === 'root' ? {[key]: {stateNode: {current: tree}}} : null
+    };
+}
+
+function hooks(...states) {
+    return states.reduceRight((next, memoizedState) => ({memoizedState, next}), null);
+}
+
+afterEach(() => delete globalThis.document);
+
+const density = {
+    isAdScheduleEnabled: true,
+    adSchedule: [{runAtTime: at(60), durationSeconds: 120, other: 'x'}],
+    snooze: {durationSeconds: 300}
+};
+const update = {
+    scheduleUpdateType: 'AutoSnooze',
+    adSchedule: [{runAtTime: at(360), durationSeconds: 120, autoAdId: 'x'}],
+    snooze: {currentAmount: 2, maxAmount: 3, refreshAt: at(3600), durationSeconds: 300}
+};
+
+test('readPage_outdatedLoadedCopy_returnsBothCopies', () => {
+    setPage({
+        child: {
+            memoizedProps: {canViewAdSchedule: true, data: {user: {login: 'x', adProperties: {density}}}},
+            memoizedState: hooks(null, 5, {current: {adsScheduleUpdate: update}}),
+            sibling: {memoizedProps: 'text', memoizedState: {isObjectWithoutHooks: true}}
+        }
+    });
+    assert.deepEqual(readInPage(), {
+        page: Math.floor(performance.timeOrigin),
+        access: true,
+        loaded: {adSchedule: [{runAtTime: at(60), durationSeconds: 120}], snooze: {}},
+        update: {
+            scheduleUpdateType: 'AutoSnooze',
+            adSchedule: [{runAtTime: at(360), durationSeconds: 120}],
+            snooze: {currentAmount: 2, maxAmount: 3, refreshAt: at(3600)}
+        }
+    });
+});
+
+test('readPage_updateWithoutAdSchedule_leavesItOut', () => {
+    setPage({memoizedState: hooks({adsScheduleUpdate: {scheduleUpdateType: 'Reminder'}})});
+    assert.deepEqual(readInPage().update, {scheduleUpdateType: 'Reminder'});
+});
+
+test('readPage_noAccessAnywhere_returnsFalse', () => {
+    setPage({memoizedProps: {canViewAdSchedule: false}, child: {memoizedProps: {}}});
+    assert.equal(readInPage().access, false);
+});
+
+test('readPage_accessInOnePlace_returnsTrue', () => {
+    setPage({memoizedProps: {canViewAdSchedule: true}, child: {memoizedProps: {canViewAdSchedule: false}}});
+    assert.equal(readInPage().access, true);
+});
+
+test('readPage_nothingFound_returnsNulls', () => {
+    setPage({memoizedProps: {}});
+    const {access, loaded, update} = readInPage();
+    assert.deepEqual({access, loaded, update}, {access: null, loaded: null, update: null});
+});
+
+test('readPage_noReactRoot_returnsNull', () => {
+    setPage(null, 'other');
+    assert.equal(readInPage(), null);
+    globalThis.document = {getElementById: () => null};
+    assert.equal(readInPage(), null);
+});

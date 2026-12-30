@@ -22,6 +22,13 @@ Download
 Go to the [website](https://chatty.github.io) for ready to use downloads
 and more information on the features.
 
+Browser Extension
+=================
+
+Twitch shows the time of the next ad only in mod view. The optional browser
+extension in [assets-extension](assets-extension/README.md) passes it on to
+Chatty.
+
 Contributions
 =============
 
