@@ -58,11 +58,64 @@ public class ActivityEntriesTest {
     }
 
     @Test
-    public void test_fromNotice_otherTypes() {
-        for (String type : List.of("Notification", "Raid", "Charity", "Usernotice", "Watch Streak")) {
-            assertEntry(fromNotice(type, "UserA did something", null),
-                    Kind.NOTICE, "UserA did something", "usera");
+    public void test_fromNotice_giftSubs() {
+        assertNoticeKind(Kind.GIFT_SUB, "subgift", "anonsubgift");
+        assertNoticeKind(Kind.GIFT_SUB_TOTAL, "submysterygift", "anonsubmysterygift");
+    }
+
+    @Test
+    public void test_fromNotice_subs() {
+        assertNoticeKind(Kind.SUB, "sub", "resub", "extendsub", "giftpaidupgrade", "anongiftpaidupgrade",
+                "primepaidupgrade", "standardpayforward", "communitypayforward");
+    }
+
+    @Test
+    public void test_fromNotice_incomingRaid() {
+        assertNoticeKind(Kind.INCOMING_RAID, "raid");
+    }
+
+    @Test
+    public void test_fromNotice_watchStreak() {
+        assertEquals(Kind.WATCH_STREAK, getNoticeKind(
+                MsgTags.create("msg-id", "viewermilestone", "msg-param-category", "watch-streak")));
+    }
+
+    @Test
+    public void test_fromNotice_otherMilestone_isOtherNotice() {
+        assertEquals(Kind.NOTICE, getNoticeKind(
+                MsgTags.create("msg-id", "viewermilestone", "msg-param-category", "something-new")));
+    }
+
+    @Test
+    public void test_fromNotice_otherAndUnknownTypes_areOtherNotices() {
+        assertNoticeKind(Kind.NOTICE, "bitsbadgetier", "modiversary", "charity", "something-new");
+        assertEquals(Kind.NOTICE, getNoticeKind(MsgTags.EMPTY));
+    }
+
+    @Test
+    public void test_fromNotice_sharedChatFromHistory_usesSourceType() {
+        // Notices recovered after an outage still have the shared chat type
+        assertEquals(Kind.GIFT_SUB, getNoticeKind(
+                MsgTags.create("msg-id", "sharedchatnotice", "source-msg-id", "subgift")));
+    }
+
+    @Test
+    public void test_fromNotice_pointsWithNoticeType_isRedeem() {
+        ActivityEntry entry = ActivityEntries.fromNotice(new UserNotice("Points", USER_A,
+                "UserA redeemed Hydrate", null, MsgTags.create("msg-id", "sub")), NOW);
+
+        assertEquals(Kind.REDEEM, entry.kind());
+    }
+
+    private static void assertNoticeKind(Kind expected, String... msgIds) {
+        for (String msgId : msgIds) {
+            assertEquals(msgId, expected, getNoticeKind(MsgTags.create("msg-id", msgId)));
         }
+    }
+
+    private static Kind getNoticeKind(MsgTags tags) {
+        return ActivityEntries.fromNotice(
+                new UserNotice("Usernotice", USER_A, "UserA did something", null, tags), NOW).kind();
     }
 
     @Test

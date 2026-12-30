@@ -32,13 +32,31 @@ public class ActivityEntries {
         if (notice.type.equals("Announcement")) {
             return null;
         }
-        Kind kind = notice.type.equals("Points") ? Kind.REDEEM : Kind.NOTICE;
+        Kind kind = notice.type.equals("Points") ? Kind.REDEEM : getNoticeKind(notice.tags);
         List<Part> parts = new ArrayList<>();
         addInfoText(parts, notice.infoText, notice.user);
         addMessage(parts, notice.attachedMessage);
         addSourceChannel(parts, getSourceChannel(notice.tags));
         return new ActivityEntry(getTime(notice.tags, now), kind, parts, null, false, false,
                 new ChatTarget.Line(notice.lineId));
+    }
+
+    private static Kind getNoticeKind(MsgTags tags) {
+        String type = tags.get("msg-id", "");
+        if (type.equals("sharedchatnotice")) {
+            // Only replaced by the source type for live notices, not for those from history
+            type = tags.get("source-msg-id", "");
+        }
+        return switch (type) {
+            case "subgift", "anonsubgift" -> Kind.GIFT_SUB;
+            case "submysterygift", "anonsubmysterygift" -> Kind.GIFT_SUB_TOTAL;
+            case "sub", "resub", "extendsub", "giftpaidupgrade", "anongiftpaidupgrade", "primepaidupgrade",
+                    "standardpayforward", "communitypayforward" -> Kind.SUB;
+            case "raid" -> Kind.INCOMING_RAID;
+            case "viewermilestone" -> tags.isValue("msg-param-category", "watch-streak")
+                    ? Kind.WATCH_STREAK : Kind.NOTICE;
+            default -> Kind.NOTICE;
+        };
     }
 
     /**

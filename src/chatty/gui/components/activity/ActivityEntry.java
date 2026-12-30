@@ -32,7 +32,12 @@ public record ActivityEntry(long time, Kind kind, List<Part> parts, String key,
      */
     public enum Kind {
         REDEEM("Redeems"),
-        NOTICE("Subs, raids and other notices"),
+        GIFT_SUB("Gift subs, per recipient"),
+        GIFT_SUB_TOTAL("Gift sub totals"),
+        SUB("Subs and resubs"),
+        WATCH_STREAK("Watch streaks"),
+        INCOMING_RAID("Incoming raids"),
+        NOTICE("Other notices"),
         CHEER("Cheers"),
         OUTGOING_RAID("Outgoing raids"),
         MOD_ACTION("Mod actions"),
