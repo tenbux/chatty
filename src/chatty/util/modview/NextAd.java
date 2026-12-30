@@ -28,14 +28,14 @@ public class NextAd {
 
     /**
      * @param kind What to show
-     * @param text The text for it, or null if there is nothing to show
-     * @param tooltip More information, or null if there is none
+     * @param text The short text for it, or null if there is nothing to show
+     * @param tooltip The full text, or null if there is nothing to show
      */
     public record Display(Kind kind, String text, String tooltip) { }
 
     public static final Display NOTHING = new Display(Kind.NONE, null, null);
-    private static final Display OPEN_BUTTON = new Display(Kind.OPEN_BUTTON, "Open mod view for ads",
-            "The time of the next ad is only available while mod view is open in the browser");
+    private static final Display OPEN_BUTTON = new Display(Kind.OPEN_BUTTON, "Ad ?",
+            "Open mod view for ads (the time of the next ad is only available while it is open in the browser)");
 
     private final DateTimeFormatter timeFormat;
 
@@ -169,7 +169,8 @@ public class NextAd {
             return NOTHING;
         }
         if (now < runningUntil) {
-            return new Display(Kind.TIME, "Ad ends in " + seconds(runningUntil - now), null);
+            long remaining = runningUntil - now;
+            return new Display(Kind.TIME, "Ad ends " + clock(remaining), "Ad ends in " + seconds(remaining));
         }
         if (!isConnected(now)) {
             return hasAccess ? OPEN_BUTTON : NOTHING;
@@ -178,7 +179,7 @@ public class NextAd {
         if (next == null) {
             return NOTHING;
         }
-        return new Display(Kind.TIME, text(next.at(), now), tooltip(next, now));
+        return new Display(Kind.TIME, shortText(next.at(), now), tooltip(next, now));
     }
 
     private AdSchedule.Ad getNext(long now) {
@@ -205,7 +206,21 @@ public class NextAd {
                 .orElse(null);
     }
 
-    private String text(Instant at, long now) {
+    private static String shortText(Instant at, long now) {
+        long remaining = at.toEpochMilli() - now;
+        if (remaining <= 0) {
+            return "Ad starting";
+        }
+        if (remaining < 60 * SECOND) {
+            return "Ad " + seconds(remaining);
+        }
+        long minutes = remaining / (60 * SECOND);
+        return minutes < 60
+                ? String.format("Ad %dm", minutes)
+                : String.format("Ad %dh %dm", minutes / 60, minutes % 60);
+    }
+
+    private String fullText(Instant at, long now) {
         long remaining = at.toEpochMilli() - now;
         if (remaining <= 0) {
             return "Ad starting";
@@ -221,18 +236,17 @@ public class NextAd {
     }
 
     private String tooltip(AdSchedule.Ad ad, long now) {
-        StringBuilder result = new StringBuilder();
+        StringBuilder result = new StringBuilder(fullText(ad.at(), now));
         if (ad.seconds() > 0) {
-            result.append(ad.seconds()).append(" seconds long");
+            result.append(", ").append(ad.seconds()).append(" seconds long");
         }
         if (snoozesLeft != null && snoozesMax != null) {
-            result.append(result.isEmpty() ? "" : ", ")
-                    .append(String.format("%d of %d snoozes left", snoozesLeft, snoozesMax));
+            result.append(String.format(", %d of %d snoozes left", snoozesLeft, snoozesMax));
             if (snoozesLeft < snoozesMax && nextSnoozeAt != null && nextSnoozeAt.toEpochMilli() > now) {
                 result.append(", next one at ").append(time(nextSnoozeAt));
             }
         }
-        return result.isEmpty() ? null : result.toString();
+        return result.toString();
     }
 
     private String time(Instant at) {
@@ -240,12 +254,21 @@ public class NextAd {
         return timeFormat.format(at).replace('\u202F', ' ');
     }
 
+    private static String clock(long millis) {
+        long seconds = roundUp(millis);
+        return String.format("%d:%02d", seconds / 60, seconds % 60);
+    }
+
     private static String seconds(long millis) {
-        // Rounded up, so that it never shows 0
-        long seconds = (millis + SECOND - 1) / SECOND;
+        long seconds = roundUp(millis);
         return seconds < 60
                 ? seconds + "s"
                 : String.format("%dm %ds", seconds / 60, seconds % 60);
+    }
+
+    private static long roundUp(long millis) {
+        // So that a countdown never shows 0
+        return (millis + SECOND - 1) / SECOND;
     }
 
 }

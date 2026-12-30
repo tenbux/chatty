@@ -50,13 +50,13 @@ public class NextAdsTest {
     @Test
     public void test_adStarted_usesServerTimeIfPlausible() {
         ads.adStarted(CHANNEL, new AdStart(60, "1798595990.5"), NOW);
-        assertEquals("Ad ends in 51s", text());
+        assertEquals("Ad ends 0:51", text());
         ads.adStarted(CHANNEL, new AdStart(60, "1798595900"), NOW);
-        assertEquals("Ad ends in 1m 0s", text());
+        assertEquals("Ad ends 1:00", text());
         ads.adStarted(CHANNEL, new AdStart(50, null), NOW);
-        assertEquals("Ad ends in 50s", text());
+        assertEquals("Ad ends 0:50", text());
         ads.adStarted(CHANNEL, new AdStart(40, "x"), NOW);
-        assertEquals("Ad ends in 40s", text());
+        assertEquals("Ad ends 0:40", text());
     }
 
     @Test

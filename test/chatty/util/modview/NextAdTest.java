@@ -81,10 +81,28 @@ public class NextAdTest {
     }
 
     @Test
+    public void test_display_text_isShort() {
+        assertEquals("Ad 1h 5m", textBefore(65 * MINUTE));
+        assertEquals("Ad 12m", textBefore(12 * MINUTE));
+        assertEquals("Ad 1m", textBefore(MINUTE));
+        assertEquals("Ad 45s", textBefore(45 * SECOND));
+        assertEquals("Ad starting", textBefore(0));
+    }
+
+    @Test
+    public void test_display_adRunning_textIsShort() {
+        ad.adStarted(92, NOW);
+        assertEquals("Ad ends 1:32", display(NOW).text());
+        assertEquals("Ad ends 1:05", display(NOW + 27 * SECOND).text());
+        assertEquals("Ad ends 0:09", display(NOW + 83 * SECOND).text());
+    }
+
+    @Test
     public void test_display_notConnected_showsButton() {
         Display display = display(NOW);
         assertEquals(Kind.OPEN_BUTTON, display.kind());
-        assertEquals("Open mod view for ads", display.text());
+        assertEquals("Ad ?", display.text());
+        assertTrue(display.tooltip().startsWith("Open mod view for ads"));
     }
 
     @Test
@@ -157,7 +175,7 @@ public class NextAdTest {
         update(schedule(NOW + 5 * MINUTE), null, NOW);
         update(schedule(NOW + 5 * MINUTE), new AdSchedule("Reminder", null, 1, 3, null), NOW);
         assertTime("Ad 9:05 PM (in 5 min)", NOW);
-        assertEquals("120 seconds long, 1 of 3 snoozes left", display(NOW).tooltip());
+        assertEquals("120 seconds long, 1 of 3 snoozes left", details());
     }
 
     @Test
@@ -165,7 +183,7 @@ public class NextAdTest {
         AdSchedule loaded = new AdSchedule(null, schedule(NOW + 5 * MINUTE).ads(), 2, 3, null);
         update(loaded, new AdSchedule("Reminder", null, null, null, null), NOW);
         assertTime("Ad 9:05 PM (in 5 min)", NOW);
-        assertEquals("120 seconds long, 2 of 3 snoozes left", display(NOW).tooltip());
+        assertEquals("120 seconds long, 2 of 3 snoozes left", details());
     }
 
     @Test
@@ -228,15 +246,27 @@ public class NextAdTest {
         assertFalse("new page", ad.isAccessDenied());
     }
 
+    private String textBefore(long remaining) {
+        update(schedule(NOW + remaining), null, NOW);
+        return display(NOW).text();
+    }
+
+    private String details() {
+        return display(NOW).tooltip().replace("Ad 9:05 PM (in 5 min), ", "");
+    }
+
     private String tooltip(Integer left, Integer max, Instant nextAt) {
         ad.disconnected();
         update(new AdSchedule(null, schedule(NOW + 5 * MINUTE).ads(), left, max, nextAt), null, NOW);
-        return display(NOW).tooltip();
+        return details();
     }
 
+    /**
+     * @param text The full text, which is at the start of the tooltip
+     */
     private void assertTime(String text, long now) {
         Display display = display(now);
-        assertEquals(text, display.text());
+        assertTrue(display.tooltip(), (display.tooltip() + ",").startsWith(text + ","));
         assertEquals(Kind.TIME, display.kind());
     }
 
