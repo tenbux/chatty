@@ -20,6 +20,8 @@ public class NextAd {
     private static final long SECOND = 1000;
     private static final long NO_ANSWER_TIMEOUT = 60 * SECOND;
     private static final long NO_ACCESS_DELAY = 60 * SECOND;
+    // A page that is still loading has no schedule either
+    private static final long NO_SCHEDULE_DELAY = 60 * SECOND;
     private static final long STARTING_DURATION = 15 * SECOND;
     // An ad can start a bit before its planned time
     private static final long EARLY_START = 30 * SECOND;
@@ -31,17 +33,41 @@ public class NextAd {
      * @param text The short text for it, or null if there is nothing to show
      * @param tooltip The full text, or null if there is nothing to show
      */
-    public record Display(Kind kind, String text, String tooltip) { }
+    public record Display(Kind kind, String text, String tooltip) {
+
+        /**
+         * @return What to show instead while the browser extension is not
+         * connected
+         */
+        public Display withoutExtension() {
+            return kind == Kind.OPEN_BUTTON ? NO_EXTENSION : this;
+        }
+
+    }
 
     public static final Display NOTHING = new Display(Kind.NONE, null, null);
     private static final Display OPEN_BUTTON = new Display(Kind.OPEN_BUTTON, "Ad ?",
             "Open mod view for ads (the time of the next ad is only available while it is open in the browser)");
+    private static final Display NO_EXTENSION = new Display(Kind.OPEN_BUTTON, "Ad ?",
+            "The browser extension isn't connected (open mod view for ads in the browser it is installed in)");
+    private static final Display WAITING = new Display(Kind.TIME, "Ad ...",
+            "Mod view is connected, waiting for the ad schedule");
+    private static final Display NOT_PROVIDED = new Display(Kind.TIME, "Ad n/a",
+            "Mod view is connected, but didn't provide the ad schedule");
+    private static final Display NO_ACCESS = new Display(Kind.TIME, "Ad n/a",
+            "Mod view is connected, but doesn't let you see the ad schedule");
+    private static final Display NO_ADS = new Display(Kind.TIME, "No ads",
+            "Mod view is connected, no upcoming ad is scheduled");
 
     private final DateTimeFormatter timeFormat;
 
     private boolean isConnected;
     private long lastAnswer;
     private long page;
+    private long pageSince;
+    // Whether the current page provided the planned ads, since the ones from
+    // the previous page are kept until then
+    private boolean isScheduleKnown;
     private AdSchedule loaded;
     private AdSchedule update;
     private boolean isAccessFalse;
@@ -76,6 +102,8 @@ public class NextAd {
         lastAnswer = now;
         if (message.page() != page) {
             page = message.page();
+            pageSince = now;
+            isScheduleKnown = false;
             loaded = null;
             update = null;
             isAccessFalse = false;
@@ -112,9 +140,11 @@ public class NextAd {
     private void apply(AdSchedule schedule) {
         if ("ClearSchedule".equals(schedule.kind())) {
             ads = List.of();
+            isScheduleKnown = true;
         }
         else if (schedule.ads() != null) {
             ads = schedule.ads();
+            isScheduleKnown = true;
         }
         if (schedule.snoozesLeft() != null) {
             snoozesLeft = schedule.snoozesLeft();
@@ -177,9 +207,19 @@ public class NextAd {
         }
         AdSchedule.Ad next = getNext(now);
         if (next == null) {
-            return NOTHING;
+            return displayWithoutAd(now);
         }
         return new Display(Kind.TIME, shortText(next.at(), now), tooltip(next, now));
+    }
+
+    private Display displayWithoutAd(long now) {
+        if (isScheduleKnown) {
+            return NO_ADS;
+        }
+        if (now - pageSince < NO_SCHEDULE_DELAY) {
+            return WAITING;
+        }
+        return isAccessFalse ? NO_ACCESS : NOT_PROVIDED;
     }
 
     /**

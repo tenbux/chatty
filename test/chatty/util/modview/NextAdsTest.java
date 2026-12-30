@@ -45,7 +45,7 @@ public class NextAdsTest {
     @Test
     public void test_connectionLost_affectsAllChannels() {
         access(true, NOW);
-        assertEquals(Kind.NONE, ads.display(CHANNEL, NOW, true, true).kind());
+        assertEquals("Ad ...", ads.display(CHANNEL, NOW, true, true).text());
         ads.connectionLost();
         assertEquals(Kind.OPEN_BUTTON, ads.display(CHANNEL, NOW, true, true).kind());
     }

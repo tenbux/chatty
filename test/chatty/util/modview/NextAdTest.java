@@ -42,9 +42,9 @@ public class NextAdTest {
     }
 
     @Test
-    public void test_display_passed15s_showsNothing() {
+    public void test_display_passed15s_showsNoAds() {
         update(schedule(NOW), null, NOW);
-        assertEquals(Kind.NONE, display(NOW + 15 * SECOND).kind());
+        assertEquals("No ads", display(NOW + 15 * SECOND).text());
     }
 
     @Test
@@ -69,7 +69,7 @@ public class NextAdTest {
     public void test_adStarted_unknownLength_endsStarting() {
         update(schedule(NOW), null, NOW);
         ad.adStarted(0, NOW + SECOND);
-        assertEquals(Kind.NONE, display(NOW + SECOND).kind());
+        assertEquals("No ads", display(NOW + SECOND).text());
     }
 
     @Test
@@ -121,7 +121,7 @@ public class NextAdTest {
         assertEquals(Kind.TIME, display(NOW + 59 * SECOND).kind());
         assertEquals(Kind.OPEN_BUTTON, display(NOW + MINUTE).kind());
         update(null, null, NOW + 2 * MINUTE);
-        assertEquals("forgets the old time", Kind.NONE, display(NOW + 2 * MINUTE).kind());
+        assertEquals("forgets the old time", "Ad ...", display(NOW + 2 * MINUTE).text());
     }
 
     @Test
@@ -187,20 +187,20 @@ public class NextAdTest {
     }
 
     @Test
-    public void test_update_bothNewAndUpdateClears_showsNothing() {
+    public void test_update_bothNewAndUpdateClears_showsNoAds() {
         update(schedule(NOW + 5 * MINUTE), new AdSchedule("ClearSchedule", null, null, null, null), NOW);
-        assertEquals(Kind.NONE, display(NOW).kind());
+        assertEquals("No ads", display(NOW).text());
     }
 
     @Test
-    public void test_update_emptyAdsOrClear_showsNothing() {
+    public void test_update_emptyAdsOrClear_showsNoAds() {
         update(schedule(NOW + 5 * MINUTE), null, NOW);
         update(schedule(NOW + 5 * MINUTE), new AdSchedule("Other", List.of(), null, null, null), NOW);
-        assertEquals(Kind.NONE, display(NOW).kind());
+        assertEquals("No ads", display(NOW).text());
         update(schedule(NOW + 5 * MINUTE), update("ScheduleAd", NOW + 6 * MINUTE), NOW);
         assertEquals(Kind.TIME, display(NOW).kind());
         update(schedule(NOW + 5 * MINUTE), new AdSchedule("ClearSchedule", null, null, null, null), NOW);
-        assertEquals(Kind.NONE, display(NOW).kind());
+        assertEquals("No ads", display(NOW).text());
     }
 
     @Test
@@ -246,6 +246,66 @@ public class NextAdTest {
         assertFalse("new page", ad.isAccessDenied());
     }
 
+    @Test
+    public void test_display_noSchedule_waitsThenShowsNotAvailable() {
+        update(null, null, NOW);
+        update(null, null, NOW + 40 * SECOND);
+        assertLabel("Ad ...", "Mod view is connected, waiting for the ad schedule", NOW + 59 * SECOND);
+        assertLabel("Ad n/a", "Mod view is connected, but didn't provide the ad schedule", NOW + 60 * SECOND);
+        assertEquals(Kind.NONE, ad.display(NOW + 60 * SECOND, false, true, true).kind());
+        assertEquals(Kind.NONE, ad.display(NOW + 60 * SECOND, true, false, true).kind());
+        update(null, update("ScheduleAd", NOW + 30 * MINUTE), NOW + 80 * SECOND);
+        assertTime("Ad 9:30 PM (in 28 min)", NOW + 80 * SECOND);
+    }
+
+    @Test
+    public void test_display_emptyOrPartialSchedule_onlyEmptyListIsNoAds() {
+        update(new AdSchedule(null, List.of(), null, null, null), null, NOW);
+        assertLabel("No ads", "Mod view is connected, no upcoming ad is scheduled", NOW);
+        ad.disconnected();
+        AdSchedule onlySnoozes = new AdSchedule("SnoozeBankUpdate", null, 1, 3, null);
+        update(null, onlySnoozes, NOW);
+        update(null, onlySnoozes, NOW + 40 * SECOND);
+        assertEquals("Ad n/a", display(NOW + 60 * SECOND).text());
+    }
+
+    @Test
+    public void test_display_noScheduleOnNewPage_waitsAgain() {
+        ad.update(tab(1, true, null, null), NOW);
+        ad.update(tab(2, true, null, null), NOW + 40 * SECOND);
+        assertEquals("Ad ...", display(NOW + 60 * SECOND).text());
+        ad.update(tab(2, true, null, null), NOW + 80 * SECOND);
+        assertEquals("Ad n/a", display(NOW + 100 * SECOND).text());
+    }
+
+    @Test
+    public void test_display_noScheduleAfterReload_showsOldTimeThenNotAvailable() {
+        ad.update(tab(1, true, schedule(NOW + 30 * SECOND), null), NOW);
+        ad.update(tab(2, true, null, null), NOW + 10 * SECOND);
+        assertTime("Ad in 20s", NOW + 10 * SECOND);
+        ad.update(tab(2, true, null, null), NOW + 50 * SECOND);
+        assertEquals("Ad n/a", display(NOW + 70 * SECOND).text());
+    }
+
+    @Test
+    public void test_display_connectedWithoutAccess_saysSo() {
+        ad.update(tab(1, false, null, null), NOW);
+        ad.update(tab(1, false, null, null), NOW + 40 * SECOND);
+        assertEquals("Ad ...", display(NOW + 59 * SECOND).text());
+        assertLabel("Ad n/a", "Mod view is connected, but doesn't let you see the ad schedule", NOW + 60 * SECOND);
+    }
+
+    @Test
+    public void test_withoutExtension_changesOnlyButton() {
+        Display button = display(NOW).withoutExtension();
+        assertEquals(Kind.OPEN_BUTTON, button.kind());
+        assertEquals("Ad ?", button.text());
+        assertTrue(button.tooltip().startsWith("The browser extension isn't connected"));
+        ad.adStarted(60, NOW);
+        assertEquals(display(NOW), display(NOW).withoutExtension());
+        assertEquals(NextAd.NOTHING, NextAd.NOTHING.withoutExtension());
+    }
+
     private String textBefore(long remaining) {
         update(schedule(NOW + remaining), null, NOW);
         return display(NOW).text();
@@ -268,6 +328,10 @@ public class NextAdTest {
         Display display = display(now);
         assertTrue(display.tooltip(), (display.tooltip() + ",").startsWith(text + ","));
         assertEquals(Kind.TIME, display.kind());
+    }
+
+    private void assertLabel(String text, String tooltip, long now) {
+        assertEquals(new Display(Kind.TIME, text, tooltip), display(now));
     }
 
     private Display display(long now) {

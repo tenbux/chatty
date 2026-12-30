@@ -19,6 +19,14 @@ Setup
 A channel's mod view has to be open in a tab, which can be in the background.
 Chatty shows a button to open it.
 
+What Chatty shows next to the input box if there is no time to show:
+
+* `Ad ?`: Not connected, click it to open mod view. The tooltip says so if the
+  extension itself isn't connected.
+* `Ad ...`: Connected, waiting for the ad schedule.
+* `Ad n/a`: Connected, but mod view didn't provide the ad schedule.
+* `No ads`: Connected, but no upcoming ad is scheduled.
+
 What it does
 ------------
 

@@ -268,7 +268,8 @@ public class NextAdManager {
         StreamInfo info = client.api.getCachedStreamInfo(stream);
         boolean isLive = info != null && info.isValidEnough() && info.getOnline();
 
-        channel.setNextAd(nextAds.display(stream, now, isLive, isModerator));
+        NextAd.Display display = nextAds.display(stream, now, isLive, isModerator);
+        channel.setNextAd(status == ModViewServer.Status.CONNECTED ? display : display.withoutExtension());
 
         if (isLive
                 && status == ModViewServer.Status.CONNECTED
