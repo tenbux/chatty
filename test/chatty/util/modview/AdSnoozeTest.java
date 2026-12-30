@@ -47,6 +47,11 @@ public class AdSnoozeTest {
     }
 
     @Test
+    public void test_alert_unknownMax_showsCountLeft() {
+        assertOffer("Ad in 58s (120s long)", "Snooze (3 left)", show(new AdAlert("a", 3, null, true), AD, NOW));
+    }
+
+    @Test
     public void test_alert_noneLeft_isNotOffered() {
         assertNothing(show(new AdAlert("a", 0, 3, true), AD, NOW));
         assertNothing(show(new AdAlert("b", 3, 3, false), AD, NOW));

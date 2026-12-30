@@ -232,9 +232,12 @@ public class AdSnooze {
     }
 
     private static String getOfferLabel(AdAlert alert) {
-        return alert.left() != null && alert.max() != null
+        if (alert.left() == null) {
+            return "Snooze";
+        }
+        return alert.max() != null
                 ? String.format("Snooze %d/%d", alert.left(), alert.max())
-                : "Snooze";
+                : String.format("Snooze (%d left)", alert.left());
     }
 
     private void withdraw(List<Event> events) {
