@@ -25,8 +25,9 @@ import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
 /**
- * Shows when the next ad starts in the open channels, based on what the browser
- * extension reads from mod view. Must only be used in the EDT.
+ * Shows when the next ad starts in the open channels and offers to snooze it,
+ * based on what the browser extension reads from mod view. Must only be used in
+ * the EDT.
  */
 public class NextAdManager {
 

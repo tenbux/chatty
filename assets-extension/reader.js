@@ -51,6 +51,10 @@ export function readPage() {
     const isButtonEnabled = alert => {
         const getText = value => [value].flat().join('').trim();
         const text = getText(alert.memoizedProps.button.children);
+        // Would match any button that only shows an icon
+        if (text === '') {
+            return false;
+        }
         const found = new Set();
         const nodes = [alert.child];
         while (nodes.length > 0) {

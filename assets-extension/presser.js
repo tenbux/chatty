@@ -46,6 +46,10 @@ export function pressSnooze(channel, alertId, deadline) {
     }
 
     const text = [button.children].flat().join('').trim();
+    // Would match any button that only shows an icon
+    if (text === '') {
+        return 'unavailable';
+    }
     const elements = new Set(getNodes(alerts[0].child)
             .filter(node => node.type === 'button' && node.stateNode?.isConnected
                     && node.stateNode.textContent.trim() === text)

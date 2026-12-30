@@ -70,12 +70,13 @@ public class AdSnooze {
 
         private final int number;
         private final long until;
-        private final AlertState alert;
+        // When the ad was due at the time of the click, null if unknown
+        private final Instant adAt;
 
-        private Pending(int number, long until, AlertState alert) {
+        private Pending(int number, long until, Instant adAt) {
             this.number = number;
             this.until = until;
-            this.alert = alert;
+            this.adAt = adAt;
         }
 
     }
@@ -173,7 +174,11 @@ public class AdSnooze {
             return null;
         }
         // The other copy of the schedule can have the new time already
-        Instant before = pending != null && pending.alert.adAt != null ? pending.alert.adAt : knownAdAt;
+        Instant before = pending != null ? pending.adAt : knownAdAt;
+        if (before == null && pending == null) {
+            // Can be from an earlier snooze if the schedule was missing until now
+            return null;
+        }
         Instant after = schedule.ads().stream()
                 .map(AdSchedule.Ad::at)
                 .filter(at -> at.toEpochMilli() > now)
@@ -253,7 +258,8 @@ public class AdSnooze {
         }
         AlertState state = alerts.get(offeredAlertId);
         state.isDone = true;
-        pending = new Pending(lastNumber.incrementAndGet(), now + RESULT_TIMEOUT, state);
+        pending = new Pending(lastNumber.incrementAndGet(), now + RESULT_TIMEOUT,
+                state.adAt != null ? state.adAt : knownAdAt);
         Request request = new Request(offeredAlertId, pending.number);
         offerId = null;
         offeredAlertId = null;
@@ -288,8 +294,7 @@ public class AdSnooze {
     }
 
     /**
-     * Mod view can't be read anymore. A click still waits for its result, since
-     * the connection may come back.
+     * Mod view can't be read anymore. A click still waits for its result.
      *
      * @return What to show
      */

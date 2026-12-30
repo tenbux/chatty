@@ -229,6 +229,14 @@ public class AdSnoozeTest {
     }
 
     @Test
+    public void test_pending_newTimeSeenBeforeUpdate_isConfirmed() {
+        String offer = ((Offer) only(snooze.message(tab(alert("a"), null), null, NOW))).offerId();
+        snooze.click(offer, NOW);
+        assertNothing(show(null, LATER, NOW + SECOND));
+        assertEquals(List.of(new Info(SNOOZED)), update(null, "Snooze", LATER, 2, NOW + 2 * SECOND));
+    }
+
+    @Test
     public void test_pending_10s_couldNotConfirm() {
         result(click("a"), SnoozeResult.UNKNOWN);
         assertNothing(snooze.tick(NOW + 10 * SECOND - 1));
@@ -292,6 +300,12 @@ public class AdSnoozeTest {
     public void test_snooze_firstMessage_isNotReported() {
         assertNothing(update(null, "Snooze", LATER, 2, NOW));
         assertNothing(update(null, "Snooze", LATER, 2, NOW + SECOND));
+    }
+
+    @Test
+    public void test_snooze_noScheduleAtFirst_isNotReported() {
+        assertNothing(snooze.message(tab(null, null), null, NOW));
+        assertOffer("Ad in 58s (120s long)", "Snooze 3/3", update(alert("a"), "Snooze", AD, 2, NOW));
     }
 
     @Test

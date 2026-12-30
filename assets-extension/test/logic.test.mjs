@@ -228,6 +228,13 @@ test('readPage_buttonDisabledInAlert_isNotEnabled', () => {
     assert.equal(readInPage().alert.enabled, false);
 });
 
+test('readPage_buttonTextMissing_isNotEnabled', () => {
+    for (const children of [undefined, null, '', ' ']) {
+        setPage(adAlert([element(''), element('Snooze 3/3')], {}, {children}));
+        assert.equal(readInPage().alert.enabled, false);
+    }
+});
+
 test('readPage_alert_clicksNothing', () => {
     const buttons = [element('Dismiss'), element('Snooze 3/3')];
     setPage(adAlert(buttons));

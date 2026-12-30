@@ -84,6 +84,13 @@ test('press_buttonNotShown_clicksNothing', () => {
     assertNotPressed(elements, adAlert(elements));
 });
 
+test('press_buttonTextMissing_clicksNothing', () => {
+    for (const children of [undefined, null, '', ' ']) {
+        const elements = [element(''), element('Snooze 3/3')];
+        assertNotPressed(elements, adAlert(elements, {}, {children}));
+    }
+});
+
 test('press_pageNotReady_returnsUnavailable', () => {
     globalThis.document = {getElementById: () => null};
     assert.equal(press(), 'unavailable');
