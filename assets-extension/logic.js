@@ -1,5 +1,5 @@
 const READ_INTERVAL = 20000;
-const READ_INTERVAL_NEAR_AD = 5000;
+export const READ_INTERVAL_NEAR_AD = 5000;
 const NEAR_BEFORE_AD = 120000;
 const NEAR_AFTER_AD = 30000;
 
@@ -22,14 +22,29 @@ export function getChannel(url) {
 }
 
 /**
- * @param {?object} message The last message sent for this channel
+ * A schedule without ads doesn't replace known times, since it can disappear
+ * minutes before an ad that still runs.
+ *
+ * @param {?object} known The times returned for the previous message
+ * @param {?object} message The message for Chatty
+ * @returns {object} The ad times in ms, for each copy of the schedule
+ */
+export function getAdTimes(known, message) {
+    const getTimes = name => {
+        const ads = message?.[name]?.ads ?? [];
+        return ads.length > 0 ? ads.map(ad => Date.parse(ad.at)) : known?.[name] ?? [];
+    };
+    return {loaded: getTimes('loaded'), update: getTimes('update')};
+}
+
+/**
+ * @param {object} adTimes From getAdTimes
  * @param {number} now
  * @returns {number} How many ms to wait before reading the page again
  */
-export function getReadInterval(message, now) {
-    const ads = [message?.loaded, message?.update].flatMap(schedule => schedule?.ads ?? []);
-    const isNearAd = ads.some(ad => {
-        const remaining = Date.parse(ad.at) - now;
+export function getReadInterval(adTimes, now) {
+    const isNearAd = [...adTimes.loaded, ...adTimes.update].some(time => {
+        const remaining = time - now;
         return remaining <= NEAR_BEFORE_AD && remaining >= -NEAR_AFTER_AD;
     });
     return isNearAd ? READ_INTERVAL_NEAR_AD : READ_INTERVAL;
@@ -81,6 +96,15 @@ function toSchedule(raw) {
     return schedule;
 }
 
+// A tab that is changing to another channel can still show the old alert
+function toAlert(channel, raw) {
+    if (raw?.channel !== channel) {
+        return null;
+    }
+    const {channel: _, ...alert} = raw;
+    return alert;
+}
+
 /**
  * @param {string} channel
  * @param {object} raw What was read from the page
@@ -93,6 +117,7 @@ export function toTabMessage(channel, raw) {
         page: raw.page,
         access: raw.access,
         loaded: toSchedule(raw.loaded),
-        update: toSchedule(raw.update)
+        update: toSchedule(raw.update),
+        alert: toAlert(channel, raw.alert)
     };
 }

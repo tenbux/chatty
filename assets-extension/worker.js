@@ -1,4 +1,6 @@
-import {getChannel, getReadInterval, isValidChannel, newest, toTabMessage, withTimeout} from './logic.js';
+import {
+    getAdTimes, getChannel, getReadInterval, isValidChannel, newest, READ_INTERVAL_NEAR_AD, toTabMessage, withTimeout
+} from './logic.js';
 import {readPage} from './reader.js';
 
 const ADDRESS = 'ws://127.0.0.1:41325';
@@ -8,6 +10,7 @@ const CLOSE_REPLACED = 4002;
 const CHECK_INTERVAL = 5000;
 const READ_TIMEOUT = 5000;
 const PING_INTERVAL = 20000;
+const SECOND_READ_DELAY = 1000;
 
 let socket = null;
 let isPaired = false;
@@ -121,7 +124,7 @@ async function check() {
     }
     for (const [channel, channelTabs] of tabs) {
         if (!channels.has(channel)) {
-            channels.set(channel, {isReading: false, nextRead: 0});
+            channels.set(channel, {isReading: false, nextRead: 0, adTimes: getAdTimes(), alertId: null, alertTab: null});
         }
         const state = channels.get(channel);
         if (!state.isReading && Date.now() >= state.nextRead) {
@@ -130,7 +133,17 @@ async function check() {
     }
 }
 
-async function readChannel(channel, tabs, state) {
+/**
+ * Reads a channel without waiting for the next check.
+ */
+async function readNow(channel, state, isSecondRead) {
+    const tabs = (await getModViewTabs()).get(channel);
+    if (tabs && isPaired && channels.get(channel) === state && !state.isReading) {
+        await readChannel(channel, tabs, state, isSecondRead);
+    }
+}
+
+async function readChannel(channel, tabs, state, isSecondRead) {
     state.isReading = true;
     const started = Date.now();
     const raw = newest(await Promise.all(tabs.map(readTab)));
@@ -141,12 +154,26 @@ async function readChannel(channel, tabs, state) {
     }
     const message = raw && toTabMessage(channel, raw);
     if (message) {
-        send(message);
+        const alertId = message.alert?.id ?? null;
+        const isNewAlert = alertId !== null && alertId !== state.alertId;
+        state.adTimes = getAdTimes(state.adTimes, message);
+        state.alertId = alertId;
+        state.alertTab = alertId === null ? null : raw.tabId;
+        if (isNewAlert && !isSecondRead) {
+            // The number of snoozes can be wrong when the alert has just
+            // appeared. The second reading is always sent, even if the id
+            // changed again, so that this can't go on forever.
+            setTimeout(readNow, SECOND_READ_DELAY, channel, state, true);
+        }
+        else {
+            send(message);
+        }
     }
     const isLoading = !raw || (raw.access === null && !raw.loaded && !raw.update);
     // A bit less, so that it isn't just missed by the check that is due
     state.nextRead = started - CHECK_INTERVAL / 2
-            + (isLoading ? CHECK_INTERVAL : getReadInterval(message, started));
+            + (isLoading ? CHECK_INTERVAL
+                : state.alertId !== null ? READ_INTERVAL_NEAR_AD : getReadInterval(state.adTimes, started));
 }
 
 async function readTab(tab) {
@@ -166,7 +193,8 @@ async function readTab(tab) {
         }).finally(() => unanswered.delete(tab.id));
         const results = await withTimeout(reading, READ_TIMEOUT);
         failed.delete(tab.id);
-        return results?.[0]?.result ?? null;
+        const result = results?.[0]?.result;
+        return result ? {...result, tabId: tab.id} : null;
     }
     catch (error) {
         // Normal while a tab is being closed or loaded

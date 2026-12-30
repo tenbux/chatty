@@ -5,6 +5,7 @@ const ADDRESS = 'https://www.twitch.tv/moderator/example';
 
 let browser;
 let connection;
+let sent;
 let imports = 0;
 
 /**
@@ -13,6 +14,7 @@ let imports = 0;
  */
 async function start(t, tabs, read) {
     t.mock.timers.enable({apis: ['setTimeout', 'setInterval', 'Date'], now: Date.parse('2026-12-30T02:00:00Z')});
+    sent = [];
     browser = {tabs, created: [], reloaded: [], listeners: {}};
     const event = name => ({addListener: listener => browser.listeners[name] = listener});
     globalThis.chrome = {
@@ -29,7 +31,7 @@ async function start(t, tabs, read) {
             onRemoved: event('removed'),
             onUpdated: event('updated')
         },
-        scripting: {executeScript: ({target}) => read(target.tabId)},
+        scripting: {executeScript: script => read(script.target.tabId, script)},
         action: {onClicked: event('clicked')},
         alarms: {create: () => {}, onAlarm: event('alarm')}
     };
@@ -39,7 +41,9 @@ async function start(t, tabs, read) {
         constructor() {
             connection = this;
         }
-        send() {}
+        send(text) {
+            sent.push(JSON.parse(text));
+        }
         close() {}
     };
     // A different address each time, so that every test has its own worker
@@ -126,4 +130,40 @@ test('open_tabCanBeReadAgain_leavesItAlone', async t => {
     await settle();
     await open();
     assert.deepEqual([browser.created, browser.reloaded], [[], []]);
+});
+
+const alert = (left, more) => ({id: 'alert-1', channel: 'example', left, max: 3, enabled: true, ...more});
+const page = (alert, more) => [{result: {page: 1, access: true, loaded: null, update: null, alert, ...more}}];
+const sentAlerts = () => sent.filter(message => message.type === 'tab').map(message => message.alert);
+
+async function pass(t, seconds) {
+    for (let i = 0; i < seconds; i++) {
+        t.mock.timers.tick(1000);
+        await settle();
+    }
+}
+
+test('read_newAlert_sendsSecondReading', async t => {
+    const counts = [2, 3];
+    await start(t, [tab(1)], async () => page(alert(counts.shift() ?? 3)));
+    assert.deepEqual(sentAlerts(), []);
+    await pass(t, 1);
+    assert.deepEqual(sentAlerts(), [{id: 'alert-1', left: 3, max: 3, enabled: true}]);
+});
+
+test('read_alertIdAlwaysChanges_stillSends', async t => {
+    let id = 0;
+    await start(t, [tab(1)], async () => page(alert(3, {id: 'alert-' + id++})));
+    await pass(t, 1);
+    assert.equal(sentAlerts().length, 1);
+});
+
+test('read_alertWithoutKnownTime_readsEvery5s', async t => {
+    let reads = 0;
+    await start(t, [tab(1)], async () => {
+        reads++;
+        return page(alert(3));
+    });
+    await pass(t, 20);
+    assert.equal(reads, 6, 'at the start, 1 second later, then every 5 seconds');
 });

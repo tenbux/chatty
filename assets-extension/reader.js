@@ -1,6 +1,7 @@
 /**
  * Runs inside the mod view page, so it can't use anything outside of itself.
- * Only looks at the ad schedule the page already has, and changes nothing.
+ * Only looks at the ad schedule and the alert for an upcoming ad that the page
+ * already has, and changes nothing.
  *
  * The page keeps two copies: the one it loaded at the start, which it doesn't
  * always bring up to date, and the last update it received.
@@ -45,7 +46,43 @@ export function readPage() {
             return undefined;
         }
     };
+    // The alert's button as it is on the page has to be the only one with its
+    // text, or it isn't clear which one belongs to the alert
+    const isButtonEnabled = alert => {
+        const getText = value => [value].flat().join('').trim();
+        const text = getText(alert.memoizedProps.button.children);
+        const found = new Set();
+        const nodes = [alert.child];
+        while (nodes.length > 0) {
+            const node = nodes.pop();
+            if (node) {
+                nodes.push(node.sibling, node.child);
+                const element = node.type === 'button' && node.stateNode;
+                if (element && element.isConnected && element.textContent.trim() === text) {
+                    found.add(element);
+                }
+            }
+        }
+        return alert.memoizedProps.button.disabled !== true && found.size === 1 && ![...found][0].disabled;
+    };
+    const getAlert = (alerts, max) => {
+        // Components around the alert can have the same properties
+        if (new Set(alerts.map(alert => String(alert.memoizedProps.eventID))).size !== 1) {
+            return null;
+        }
+        const {eventID, channelLogin, snoozeBank} = alerts[0].memoizedProps;
+        const result = {id: String(eventID), channel: String(channelLogin).toLowerCase()};
+        if (typeof snoozeBank === 'number') {
+            result.left = snoozeBank;
+        }
+        if (typeof max === 'number') {
+            result.max = max;
+        }
+        result.enabled = isButtonEnabled(alerts[0]);
+        return result;
+    };
 
+    const alerts = [];
     let access = null;
     let loaded = null;
     let update = null;
@@ -64,6 +101,10 @@ export function readPage() {
                 access = access || props.canViewAdSchedule;
             }
             loaded ??= props.data?.user?.adProperties?.density ?? null;
+            if (props.alertType === 'incoming-ad-alert' && props.button?.clickType === 'snooze'
+                    && props.eventID !== undefined && props.eventID !== null) {
+                alerts.push(node);
+            }
         }
         let hook = node.memoizedState;
         for (let i = 0; !update && i < maxHooks && hook && typeof hook === 'object' && 'next' in hook; i++) {
@@ -75,6 +116,7 @@ export function readPage() {
         page: Math.floor(performance.timeOrigin),
         access,
         loaded: loaded && copy(loaded),
-        update: update && copy(update)
+        update: update && copy(update),
+        alert: getAlert(alerts, update?.snooze?.maxAmount ?? loaded?.snooze?.maxAmount)
     };
 }
