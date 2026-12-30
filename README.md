@@ -27,7 +27,8 @@ Browser Extension
 
 Twitch shows the time of the next ad only in mod view. The optional browser
 extension in [assets-extension](assets-extension/README.md) passes it on to
-Chatty.
+Chatty. When an ad is about to start in a channel you moderate, Chatty also
+shows a line in chat with a link to snooze it.
 
 Contributions
 =============

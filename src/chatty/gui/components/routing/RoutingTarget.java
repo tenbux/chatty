@@ -358,6 +358,15 @@ public class RoutingTarget {
         }
     }
     
+    /**
+     * @see ChannelTextPane#removeSnoozeLink(String)
+     */
+    public void removeSnoozeLink(String offerId) {
+        for (TextPane textPane : textPanes.values()) {
+            textPane.removeSnoozeLink(offerId);
+        }
+    }
+    
     public void refreshStyles() {
         for (TextPane textPane : textPanes.values()) {
             textPane.refreshStyles();

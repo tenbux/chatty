@@ -343,6 +343,15 @@ public class RoutingManager {
         }
     }
     
+    /**
+     * @see chatty.gui.components.textpane.ChannelTextPane#removeSnoozeLink(String)
+     */
+    public void removeSnoozeLink(String offerId) {
+        for (RoutingTarget target : targets.values()) {
+            target.removeSnoozeLink(offerId);
+        }
+    }
+    
     public void refreshStyles() {
         for (RoutingTarget target : targets.values()) {
             target.refreshStyles();

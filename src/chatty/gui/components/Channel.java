@@ -781,6 +781,13 @@ public final class Channel extends JPanel {
         text.removeAutoModLinks(msgId);
     }
     
+    /**
+     * @see ChannelTextPane#removeSnoozeLink(String)
+     */
+    public void removeSnoozeLink(String offerId) {
+        text.removeSnoozeLink(offerId);
+    }
+    
     public void userBanned(User user, long duration, String reason, String id) {
         text.userBanned(user, duration, reason, id);
     }

@@ -140,4 +140,14 @@ public class ModViewMessageTest {
         return "{\"type\":\"tab\",\"channel\":\"example\",\"page\":1," + content + "}";
     }
 
+    @Test
+    public void test_withoutAlert_keepsTheRest() {
+        AdSchedule loaded = new AdSchedule("Loaded", null, 3, 3, null);
+        ModViewMessage message = new ModViewMessage(ModViewMessage.Type.TAB, "abc", 5, true,
+                loaded, null, new AdAlert("a", 3, 3, true), null, 0, null);
+
+        assertEquals(new ModViewMessage(ModViewMessage.Type.TAB, "abc", 5, true,
+                loaded, null, null, null, 0, null), message.withoutAlert());
+    }
+
 }

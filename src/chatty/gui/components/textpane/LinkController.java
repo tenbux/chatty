@@ -413,10 +413,11 @@ public class LinkController extends MouseAdapter {
      */
     static boolean isLinkClick(MsgTags.Link link, boolean isPopupTrigger) {
         // On macOS Ctrl+click is a left click that requests the context menu,
-        // which shouldn't handle a held message, since that can't be undone
-        return !isPopupTrigger
-                || (link.type() != MsgTags.Link.Type.AUTOMOD_APPROVE
-                && link.type() != MsgTags.Link.Type.AUTOMOD_DENY);
+        // which shouldn't trigger anything that can't be undone
+        return !isPopupTrigger || switch (link.type()) {
+            case AUTOMOD_APPROVE, AUTOMOD_DENY, SNOOZE_AD -> false;
+            case JOIN, URL, RESEND -> true;
+        };
     }
 
     private MsgTags.Link getGeneralLink(Element e) {
@@ -602,7 +603,7 @@ public class LinkController extends MouseAdapter {
                         yield new StreamsContextMenu(Collections.singletonList(c), contextMenuListener);
                     }
                     case URL -> new UrlContextMenu(link.target(), false, contextMenuListener);
-                    case RESEND, AUTOMOD_APPROVE, AUTOMOD_DENY -> null;
+                    case RESEND, AUTOMOD_APPROVE, AUTOMOD_DENY, SNOOZE_AD -> null;
                 };
             }
             else if (emoteImage != null) {

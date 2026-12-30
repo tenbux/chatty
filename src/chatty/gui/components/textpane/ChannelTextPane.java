@@ -981,6 +981,23 @@ public class ChannelTextPane extends JTextPane implements LinkListener, CachedIm
         }
     }
     
+    /**
+     * Removes the link to snooze an ad, if this contains it.
+     *
+     * @param offerId The offer the link belongs to
+     */
+    public void removeSnoozeLink(String offerId) {
+        for (Element line : iterateLines()) {
+            try {
+                if (SnoozeLink.remove(doc, line, offerId)) {
+                    return;
+                }
+            } catch (BadLocationException ex) {
+                LOGGER.warning("Error removing Snooze link: "+ex);
+            }
+        }
+    }
+    
     private void removeAutoModLinks(Element line) {
         try {
             AutoModLinks.remove(doc, line);

@@ -293,6 +293,13 @@ public class HighlightedMessages extends JDialog {
         messages.removeAutoModLinks(msgId);
     }
     
+    /**
+     * @see ChannelTextPane#removeSnoozeLink(String)
+     */
+    public void removeSnoozeLink(String offerId) {
+        messages.removeSnoozeLink(offerId);
+    }
+    
     private void messageAdded(String channel) {
         if ((currentChannel == null || !currentChannel.equals(channel)
                 || currentChannelMessageCount > 12) && showLegacy() > 0) {

@@ -46,6 +46,13 @@ public record ModViewMessage(Type type, String channel, long page, Boolean acces
     private static final Pattern CHANNEL = Pattern.compile("[a-z0-9_]{1,25}");
 
     /**
+     * @return The same message as if no alert was shown
+     */
+    public ModViewMessage withoutAlert() {
+        return new ModViewMessage(type, channel, page, access, loaded, update, null, code, request, result);
+    }
+
+    /**
      * @param json The text of the message
      * @return The message, or null if it is invalid
      */

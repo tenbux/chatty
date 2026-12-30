@@ -245,7 +245,7 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
         channels = new Channels(this,styleManager, contextMenuListener);
         channels.getComponent().setPreferredSize(new Dimension(600,300));
         add(channels.getComponent(), BorderLayout.CENTER);
-        nextAdManager = new NextAdManager(client, channels);
+        nextAdManager = new NextAdManager(client, channels, new SnoozeLines());
         channels.setChangeListener(new ChannelChangeListener());
         routingManager = new RoutingManager(this, channels, styleManager, contextMenuListener, client.chatLog);
         
@@ -2768,9 +2768,30 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
                 case AUTOMOD_DENY:
                     client.denyAutoModMessage(link.target());
                     break;
+                case SNOOZE_AD:
+                    nextAdManager.snooze(link.target());
+                    break;
             }
         }
         
+    }
+    
+    private class SnoozeLines implements NextAdManager.Lines {
+
+        @Override
+        public void print(Channel channel, String text, MsgTags tags) {
+            printInfo(channel, InfoMessage.createInfo(text, tags));
+        }
+
+        @Override
+        public void removeSnoozeLink(String offerId) {
+            for (Channel channel : channels.allChannels()) {
+                channel.removeSnoozeLink(offerId);
+            }
+            highlightedMessages.removeSnoozeLink(offerId);
+            routingManager.removeSnoozeLink(offerId);
+        }
+
     }
     
     private class MyNotificationActionListener implements NotificationActionListener<NotificationWindowData> {
