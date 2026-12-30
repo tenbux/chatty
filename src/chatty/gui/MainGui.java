@@ -4397,6 +4397,29 @@ public class MainGui extends JFrame implements Runnable, SendMessageManager.Outp
         });
     }
 
+    /**
+     * Show that an ad break started, does nothing if the channel isn't open.
+     *
+     * @param stream The channel name
+     * @param text The text to show
+     */
+    public void printAdStarted(String stream, String text) {
+        GuiUtil.edt(() -> {
+            Channel chan = channels.getExistingChannel(Helper.toChannel(stream));
+            if (chan == null) {
+                return;
+            }
+            InfoMessage m = InfoMessage.createInfo(text);
+            boolean ignored = isInfoIgnored(chan, null, m);
+            ChatTarget target = null;
+            if (client.settings.getBoolean("adStartMessage")) {
+                printInfo(chan, m);
+                target = new ChatTarget.Line(m.lineId);
+            }
+            chan.addActivity(ActivityEntries.adStarted(text, System.currentTimeMillis(), target), ignored);
+        });
+    }
+
     public void printLowTrustUserInfo(User user, final SuspiciousMessagePayload data) {
         String channel = Helper.toValidChannel(data.stream);
         // Don't gate on channels.isChannel(channel) here: this can be called

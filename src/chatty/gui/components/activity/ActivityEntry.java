@@ -40,6 +40,7 @@ public record ActivityEntry(long time, Kind kind, List<Part> parts, String key,
         NOTICE("Other notices"),
         CHEER("Cheers"),
         OUTGOING_RAID("Outgoing raids"),
+        AD("Ads"),
         MOD_ACTION("Mod actions"),
         AUTOMOD("AutoMod"),
         SUSPICIOUS("Suspicious users");

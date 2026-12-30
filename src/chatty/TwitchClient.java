@@ -297,10 +297,13 @@ public class TwitchClient {
         pointsFeed = new PointsFeed(
                 (stream, result) -> api.waitForUserId(r -> result.accept(r.getId(stream)), stream),
                 new PointsFeedResults(),
-                settings.getBoolean("pointsFeed") ? Set.of(PointsFeed.Topic.REDEEMS) : Set.of());
+                getEnabledPointsFeedTopics());
         settings.addSettingChangeListener((setting, type, value) -> {
-            if (setting.equals("pointsFeed")) {
-                pointsFeed.setEnabled(PointsFeed.Topic.REDEEMS, settings.getBoolean("pointsFeed"));
+            if (Set.of("pointsFeed", "adStartMessage", "activityFeed").contains(setting)) {
+                Set<PointsFeed.Topic> enabled = getEnabledPointsFeedTopics();
+                for (PointsFeed.Topic topic : PointsFeed.Topic.values()) {
+                    pointsFeed.setEnabled(topic, enabled.contains(topic));
+                }
             }
         });
         
@@ -2706,8 +2709,20 @@ public class TwitchClient {
         
         @Override
         public void onAdStarted(String stream, AdStart ad) {
+            g.printAdStarted(stream, ad.text());
         }
         
+    }
+    
+    private Set<PointsFeed.Topic> getEnabledPointsFeedTopics() {
+        Set<PointsFeed.Topic> result = EnumSet.noneOf(PointsFeed.Topic.class);
+        if (settings.getBoolean("pointsFeed")) {
+            result.add(PointsFeed.Topic.REDEEMS);
+        }
+        if (settings.getBoolean("adStartMessage") || settings.getBoolean("activityFeed")) {
+            result.add(PointsFeed.Topic.ADS);
+        }
+        return result;
     }
     
     private void pointsRedeemed(String stream, RewardRedemption redemption) {
@@ -3653,6 +3668,7 @@ public class TwitchClient {
                 eventSub.unlistenMessageHeld(user.getStream());
             }
             
+            pointsFeed.listen(user.getStream(), PointsFeed.Topic.ADS);
             if (AccessChecker.isBroadcaster(user, TokenInfo.Scope.READ_POINTS)) {
                 eventSub.listenPoints(user.getStream());
                 // Would show every redemption twice

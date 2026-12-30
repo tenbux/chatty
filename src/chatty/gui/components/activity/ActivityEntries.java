@@ -149,6 +149,16 @@ public class ActivityEntries {
                 new ChatTarget.Line(lineId));
     }
 
+    /**
+     * @param text The text to show
+     * @param now The current time in milliseconds
+     * @param target The line in chat, or null if it isn't shown in chat
+     * @return The entry
+     */
+    public static ActivityEntry adStarted(String text, long now, ChatTarget target) {
+        return new ActivityEntry(now, Kind.AD, List.of(text(text)), null, false, false, target);
+    }
+
     public static ActivityEntry suspicious(User user, SuspiciousMessagePayload data, long now) {
         List<Part> parts = List.of(user(user), text(": " + data.makeInfo()));
         return new ActivityEntry(now, Kind.SUSPICIOUS, parts, user.getName(), false, false,

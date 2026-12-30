@@ -189,6 +189,21 @@ public class ActivityEntriesTest {
     }
 
     @Test
+    public void test_adStarted() {
+        ChatTarget line = new ChatTarget.Line(LINE_ID);
+        ActivityEntry entry = ActivityEntries.adStarted("Ad break started (120s)", NOW, line);
+
+        assertEntry(entry, Kind.AD, "Ad break started (120s)");
+        assertEquals(NOW, entry.time());
+        assertEquals(line, entry.target());
+    }
+
+    @Test
+    public void test_adStarted_withoutChatLine_hasNoTarget() {
+        assertNull(ActivityEntries.adStarted("Ad break started", NOW, null).target());
+    }
+
+    @Test
     public void test_suspicious() {
         SuspiciousMessagePayload data = new SuspiciousMessagePayload("somestream", "usera", "id", null,
                 Set.of(SuspiciousMessagePayload.Type.MANUALLY_ADDED),

@@ -840,6 +840,7 @@ public class SettingsManager {
         
         settings.addMap("rewards", new HashMap(), Setting.STRING);
         settings.addBoolean("pointsFeed", true);
+        settings.addBoolean("adStartMessage", true);
         settings.addBoolean("activityFeed", true);
         settings.addLong("activityFeedHeight", 140);
         settings.addList("activityFeedHidden", new ArrayList<>(), Setting.STRING);
